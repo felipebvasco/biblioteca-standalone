@@ -1,0 +1,9 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% if guardian %}{% blocktranslate count days=days with date=due_date|date:"SHORT_DATE_FORMAT" %}{{ member }} has not returned {{ item }} to {{ library }}. It was due on {{ date }} and is {{ days }} day late.{% plural %}{{ member }} has not returned {{ item }} to {{ library }}. It was due on {{ date }} and is {{ days }} days late.{% endblocktranslate %}{% else %}{% blocktranslate count days=days with date=due_date|date:"SHORT_DATE_FORMAT" %}{{ item }}, borrowed from {{ library }}, was due on {{ date }} and is {{ days }} day late.{% plural %}{{ item }}, borrowed from {{ library }}, was due on {{ date }} and is {{ days }} days late.{% endblocktranslate %}{% endif %}
+
+{% blocktranslate %}Late fee so far: {{ fee }}. It grows each day up to {{ cap }} and is charged when the item is returned.{% endblocktranslate %}{% if guardian %} {% translate "As the guardian, the fine is billed to you." %}{% endif %}
+
+{% translate "Please return it at the library as soon as possible." %}
+
+{{ link }}{% endautoescape %}

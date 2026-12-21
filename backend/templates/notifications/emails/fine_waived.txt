@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% if guardian %}{% blocktranslate %}{{ library }} waived the fine of {{ amount }} on {{ member }}'s account ({{ item }}).{% endblocktranslate %}{% else %}{% blocktranslate %}{{ library }} waived your fine of {{ amount }} ({{ item }}).{% endblocktranslate %}{% endif %}
+
+{% blocktranslate %}Reason: {{ waive_reason }}{% endblocktranslate %}
+
+{{ link }}{% endautoescape %}

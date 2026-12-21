@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate %}{{ library }} received your request: {{ kind }}.{% endblocktranslate %}
+
+{% blocktranslate with date=due_on|date:"SHORT_DATE_FORMAT" %}The library has until {{ date }} to answer. You will get an email at every change.{% endblocktranslate %}
+
+{{ link }}{% endautoescape %}

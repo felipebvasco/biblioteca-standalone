@@ -1,0 +1,95 @@
+/* Motion and small touches shared by every page. */
+body {
+  transition:
+    background-color 0.45s ease,
+    color 0.45s ease;
+}
+
+/* Pages fade in when you navigate. */
+.hub-page {
+  animation: hub-fade-in 0.45s ease both;
+}
+
+@keyframes hub-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Cards that lift on hover (clickable or actionable ones). */
+.hub-lift {
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.25s ease;
+}
+.hub-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--mantine-shadow-lg);
+}
+
+/* Buttons grow a little on hover and press in when clicked. */
+.mantine-Button-root {
+  transition:
+    transform 0.15s ease,
+    filter 0.2s ease,
+    background-color 0.3s ease;
+}
+.mantine-Button-root:not(:disabled, [data-disabled]):hover {
+  filter: brightness(1.06);
+  transform: scale(1.02);
+}
+.mantine-Button-root:not(:disabled, [data-disabled]):active {
+  transform: scale(0.97);
+}
+
+/* Form field borders in the palette, at 3:1 contrast (WCAG 1.4.11).
+   Focus, error and checked states keep their own colors. */
+.mantine-Input-input {
+  --input-bd: var(--hub-input-border);
+}
+.mantine-Checkbox-input {
+  border-color: var(--hub-input-border);
+}
+
+/* Browser autofill paints fields grey or blue; keep them like every other field. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--input-bg, var(--mantine-color-body)) inset;
+  -webkit-text-fill-color: var(--mantine-color-text);
+  caret-color: var(--mantine-color-text);
+  transition: background-color 9999s ease-out 0s;
+}
+
+/* Some people get dizzy from motion: respect their system setting. */
+/* Urgent due-date icon: a gentle pulse that draws the eye (off with reduced motion). */
+.hub-pulse {
+  animation: hub-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes hub-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.75;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=user.get_short_name %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate %}You asked to use {{ new_email }} as your email on Hub dos Livros. Confirm it by opening the link below:{% endblocktranslate %}
+
+{{ link }}
+
+{% translate "Until you confirm, notices keep going to your current email. If you did not ask for this, ignore this email." %}{% endautoescape %}

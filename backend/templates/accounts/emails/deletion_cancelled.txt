@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=user.get_short_name %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% translate "You logged in again, so the deletion of your Hub dos Livros account was cancelled. Your account and your libraries are back." %}
+
+{% translate "Requests waiting for pickup and places in waiting lines were cancelled when you asked for the deletion; ask for them again if you still want them." %}{% endautoescape %}

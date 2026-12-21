@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate %}Your request at {{ library }} is ready: {{ item }} (copy {{ copy }}) is set aside for you.{% endblocktranslate %}
+
+{% blocktranslate with date=hold_until|date:"SHORT_DATE_FORMAT" %}Pick it up at the library counter by {{ date }}. After that the request expires and the copy goes to someone else.{% endblocktranslate %}
+
+{{ link }}{% endautoescape %}

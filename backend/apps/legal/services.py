@@ -1,0 +1,66 @@
+from django.db import transaction
+from django.db.models import Max
+from django.http import HttpRequest
+
+from apps.audit.log import client_ip, record
+from apps.audit.models import Action
+
+from .models import Consent, DocumentKind, LegalDocument
+
+
+def current_documents() -> list[LegalDocument]:
+    """The latest version of each document kind that has been published."""
+    documents = []
+    for kind in DocumentKind.values:
+        latest = LegalDocument.objects.filter(kind=kind).order_by("-version").first()
+        if latest is not None:
+            documents.append(latest)
+    return documents
+
+
+def pending_documents(user) -> list[LegalDocument]:
+    """Current documents the user has not accepted yet."""
+    accepted = set(Consent.objects.filter(user=user).values_list("document_id", flat=True))
+    return [doc for doc in current_documents() if doc.pk not in accepted]
+
+
+def accepted_earlier_version(user, document: LegalDocument) -> bool:
+    return Consent.objects.filter(
+        user=user, document__kind=document.kind, document__version__lt=document.version
+    ).exists()
+
+
+@transaction.atomic
+def accept(user, documents: list[LegalDocument], request: HttpRequest | None) -> None:
+    for document in documents:
+        Consent.objects.get_or_create(
+            user=user,
+            document=document,
+            defaults={
+                "ip_address": client_ip(request),
+                "user_agent": (request.META.get("HTTP_USER_AGENT", "") if request else "")[:255],
+            },
+        )
+    record(
+        Action.CONSENT_ACCEPTED,
+        request=request,
+        actor=user,
+        documents=[{"kind": d.kind, "version": d.version} for d in documents],
+    )
+
+
+@transaction.atomic
+def publish(kind: str, published_by, request: HttpRequest | None = None, **texts) -> LegalDocument:
+    last = LegalDocument.objects.select_for_update().filter(kind=kind).aggregate(v=Max("version"))
+    document = LegalDocument.objects.create(
+        kind=kind, version=(last["v"] or 0) + 1, published_by=published_by, **texts
+    )
+    record(
+        Action.LEGAL_DOCUMENT_PUBLISHED,
+        request=request,
+        actor=published_by,
+        target=document,
+        kind=kind,
+        version=document.version,
+    )
+    return document

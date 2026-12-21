@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% if guardian %}{% blocktranslate %}{{ library }} lifted the block on {{ member }}'s account.{% endblocktranslate %}{% else %}{% blocktranslate %}{{ library }} lifted the block on your account. You can borrow, renew and join waiting lines there again.{% endblocktranslate %}{% endif %}
+
+{{ link }}{% endautoescape %}

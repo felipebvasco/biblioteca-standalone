@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=user.get_short_name %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate %}The email of your Hub dos Livros account was changed to {{ new_email }}. From now on, notices go to that address.{% endblocktranslate %}
+
+{% translate "If you did not make this change, contact your library right away." %}{% endautoescape %}

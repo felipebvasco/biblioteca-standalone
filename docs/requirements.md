@@ -1,0 +1,385 @@
+# Hub dos Livros — Requirements
+
+> Living document. Last updated: 2026-12-08.
+> Every requirement change must be committed as `docs: ...` so the history of decisions is preserved.
+
+## 1. Overview
+
+Hub dos Livros (repository `biblioteca-reassembled`) is a multi-tenant library management system for **private libraries in Brazil**.
+Several **independent libraries** share one platform; each has its own staff, collection, settings and
+members, and no library can see another library's private data.
+
+The system must comply with Brazilian law — especially the **LGPD (Lei nº 13.709/2018)** — and use
+Brazilian data standards throughout.
+
+## 2. Compliance and Brazilian standards
+
+### 2.1 LGPD
+
+- **Data minimization:** collect only the personal data listed in §4.2, each with a documented purpose.
+- **Legal basis and consent:** acceptance of the Terms of Use and Privacy Policy is recorded per document version (date, time, IP address, browser); billing data processed under contract execution. See §2.1.1.
+- **Data-subject rights:** members can view, correct, export (portability) and request deletion of their data.
+  - Deletion requests are honored except where retention is legally required (e.g. outstanding fines); in that case data is retained only for that purpose.
+  - **Deletion** (in **Meu perfil**, with the password) is blocked while the person has items on loan, unpaid or unconfirmed fines, a staff role, or is a platform admin. Otherwise the account is deactivated at once: requests and line places are cancelled, memberships end, every session is logged out and an email gives the date. Logging in within **30 days** cancels it (memberships come back). After that, the daily `anonymize_deleted_accounts` command (03:30) anonymizes the account: name, CPF and email become placeholders; birth date, phone, address, photo, guardian and notices are erased; cards are revoked. Loans, fines and consents stay, no longer identifying anyone, for history and statistics; audit events keep their 1-year retention. A deliberate exception to soft delete.
+- **Adolescents (15–17):** registration requires worker approval and guardian data (§4.3), processed in the adolescent's best interest (LGPD Art. 14).
+- **Accountability:** an audit log records who did what and when (§3.3).
+- **Soft delete only:** records are deactivated (hidden), never physically deleted, so accidental deletions can be undone. The exceptions are the audit log retention cleanup (§3.3), guardian data at 18 (§4.3) and the anonymization of deleted accounts (above).
+- **Tenant isolation:** a library's staff only access that library's members and data.
+- **Platform admin** cannot access library members' personal data.
+- **Privacy policy** and **data protection officer (encarregado) contact** are published platform-wide now (§2.1.1); each library may add its own policy and DPO in its LGPD panel (§7.3).
+- **Security:** passwords hashed with a strong algorithm, HTTPS in production, secure session cookies, CSRF protection, no secrets in the repository.
+
+### 2.1.1 Terms of Use, Privacy Policy and consent
+
+- Both documents exist in pt-BR and English and are **versioned**. A published version never changes: a change means publishing a new version. The Portuguese text prevails.
+- Version 1 is a **draft written from what the system actually collects**; it must be reviewed by a lawyer and its bracketed placeholders (operator, CNPJ, DPO, jurisdiction, hosting) filled in before real use.
+- The **platform admin publishes new versions in the app**, starting from the current text. A summary of changes (in both languages) is required for every version after the first.
+- **Sign-up** requires ticking "I have read and agree" with links to both documents; the versions shown are the ones recorded.
+- **After a new version is published**, at their next login (or next request) people see only the summary of changes, with a link to the full text, and must **agree or log out**: the system cannot be used under terms they have not accepted. People who never accepted any version (accounts created before consent existed, staff invited by email) are asked to read the full documents.
+- The API itself refuses requests (`consent_required`) until the current versions are accepted; only login/logout, the legal documents and public lookups stay reachable.
+- **Optional consents** (e.g. library news) are not collected yet; when added, each will be asked separately and be revocable. Due-date and reservation notices rest on contract execution, not consent.
+
+### 2.2 Brazilian data standards
+
+- **CPF:** validated using its check digits; displayed as `000.000.000-00`; used as the login identifier.
+- **Dates:** `DD/MM/AAAA` in pt-BR; timezone `America/Sao_Paulo`.
+- **Currency:** BRL, displayed as `R$ 1.234,56`.
+- **Addresses:** CEP (`00000-000`), with automatic address lookup from the CEP; Brazilian states (UF).
+- **Phone:** Brazilian format `(00) 00000-0000`.
+- **Age ratings:** Brazilian *classificação indicativa* (L, 10, 12, 14, 16, 18).
+
+### 2.3 Internationalization
+
+- The interface can be switched between **Português (pt-BR)** and **English**; pt-BR is the default.
+- Code, commit messages and technical documentation are in English.
+
+## 3. Platform-wide concepts
+
+### 3.1 Roles
+
+| Role | Scope | Summary |
+|---|---|---|
+| Platform admin | Whole platform | Creates and suspends libraries; creates each library's first owner. **No access to members' personal data.** |
+| Library owner | One library | Full control of the library, including staff accounts. |
+| Manager | One library | Runs the library: settings, reports, LGPD panel, plus all worker features. |
+| Worker | One library | Daily operations: members, catalog, loans, returns, reservations, fines. |
+| Visitor (member) | Platform account; member of one or more libraries | Browses catalogs, borrows, reserves, manages their own data. |
+
+Staff (worker and above) can browse other libraries' catalogs **as customers**, but cannot see those libraries' internal data.
+
+### 3.2 Accounts and libraries
+
+- **One person = one account**, identified by CPF (unique). Roles are attached **per library**.
+  - Example: the same person can be a worker at Library A and a member of Library B.
+  - A person can hold **staff roles in several libraries**.
+  - After login, a switcher in the header selects the active library and role.
+- A visitor can join **several libraries**.
+- Registration happens on the general site; afterwards the visitor picks a library to join from a list
+  (active libraries with name and city, searchable).
+- **Joining is immediate** (no approval).
+- A member can **leave** a library themselves; leaving is refused while an item is on loan or a fine is unpaid (or paid online and not yet confirmed).
+- Staff can also be **members** of their own library (staff role and membership are separate).
+- Each library only sees the data of its own members.
+- **Staff-only accounts** (created by invitation) hold only CPF, name and email (data minimization);
+  birth date, phone and address are required when that person joins a library as a member.
+- A library can have **several owners**; the last active owner cannot be removed or demoted.
+- Owners "reset" staff passwords by sending a reset link; nobody sees or sets another person's password.
+- **Adding staff:** the owner enters the person's CPF. If an account exists, the role is granted; otherwise an account is created and the person receives an email link to set their own password.
+- **Platform admin** accounts are created from the command line (`createsuperuser`).
+
+### 3.2.1 Libraries
+
+When the platform admin creates a library it records: name, address (with CEP), **CNPJ**, phone and contact email.
+CNPJ format (14 digits) is always checked; **check-digit validation can be turned off** by a setting
+(off by default during development, so test CNPJs can be used). Display name, color and logo are set later by the library itself (§7.4).
+
+### 3.2.2 Authentication and sessions
+
+- Login with **CPF + password**.
+- **Email confirmation** is required before a visitor's first login.
+- **Password reset** by email link.
+- **Brute-force protection:** 5 wrong passwords lock that CPF for 15 minutes.
+- **Staff sessions** end after **30 minutes of inactivity**. This applies whenever the account holds any
+  staff role (or is platform admin), even while acting as a member, and "Remember me" is ignored for them.
+- **Visitors** can tick **"Remember me"** to stay logged in for 2 weeks; otherwise the session ends when the browser closes.
+- During development, emails are caught by **Mailpit** (a local inbox); nothing is really sent.
+- **Every email** is sent as plain text plus a branded HTML version (Hub dos Livros header, or the library's own color, logo and display name when it set them (§7.4), a button to the app, the library's name, phone and email in the footer), in the recipient's language: the one saved in **Preferências** (set from the sign-up language and whenever the person switches language while logged in), pt-BR otherwise. Guardians, who have no account, get pt-BR.
+- **Scheduler:** a `scheduler` service runs the daily jobs: request expiry (00:10), turning-18 cleanup (03:00), audit log pruning (04:00) and the daily emails (08:00). Jobs whose time already passed run when it starts; all of them are safe to run again.
+
+### 3.2.3 Navigation
+
+- Menus show **only features that already exist**; items are added as features are built.
+- The platform admin manages libraries **inside the app** (same look and languages), not only in the Django admin.
+
+### 3.3 Audit log
+
+Every create, update, deactivate and reactivate action, plus sensitive reads, records who, what, when and in which library.
+
+- Each event stores the actor, action, library, target record, IP address, browser (user agent) and non-sensitive details (e.g. a role change's before/after). Passwords and tokens are never logged.
+- Recorded today: logins, failed logins (with the attempted CPF), lockouts, logouts, registration, email verification, password reset requests and changes, terms accepted, legal documents published, libraries created/updated/suspended/reactivated, staff added/updated/sent a password link, members joining and leaving, report and list exports (`reports.exported`), opening the audit log (`audit.viewed`). Reads of members' personal data are recorded on the Approvals, Membros, Empréstimos and Balcão screens, an item's waiting line, every Multas list, the card view and the dashboard's overdue list, each time with the ids of the people listed (and only when the list is not empty). The same list shown again to the same person within a minute (a reload, the tab coming back into focus) is recorded once.
+- **Append-only:** the application never edits or deletes events. They are visible read-only in the Django admin and in the app's **Auditoria** pages (§7.2).
+- **Retention: 1 year**, then deleted by the daily `prune_audit_log` command. The Marco Civil da Internet (Law 12,965/2014, Art. 15) requires keeping access records for at least 6 months.
+- Behind a reverse proxy in production, the proxy must pass the real client IP so access records are accurate.
+
+### 3.3.1 Visual identity
+
+- **Name and logo:** "Hub dos Livros", with an open book beside the name; the browser tab icon is the book inside a round badge.
+- **Classic, warm look:** Lora (serif) headings, Nunito body text, rounded shapes, soft shadows. Fonts are bundled with the app, never loaded from Google (no visitor IPs sent to third parties).
+- **Light and dark themes** with an animated sliding switch in the header. It starts from the device's setting and remembers the choice.
+- **Palette** (all text pairs pass WCAG AA 4.5:1; form-field borders 3:1):
+
+  | Role | Light | Dark |
+  |---|---|---|
+  | Background / surfaces | Soft Blush `#FDE8E9` / `#FFF7F7` | Shadow Grey `#1F2232` / `#2A2E42` |
+  | Text / secondary text | Shadow Grey `#1F2232` / Blue Slate `#596475` | Soft Blush `#FDE8E9` / Pastel Petal `#E3BAC6` |
+  | Buttons | Deep Rose `#8E5F5B`, white text | Salmon `#E88873`, dark text |
+  | Links, highlights | Terracotta `#A94E3C` | Salmon `#E88873` |
+  | Notices, badges | Lilac `#BC9EC1`, Powder Blush `#E0AC9D` | same |
+
+- **Due-date countdown colors:** sage (3+ days), honey (1–2 days), brick red / coral (due today or overdue, with a pulsing icon). Each level also has its own icon and label, never color alone.
+- **Motion:** pages fade in, actionable cards lift on hover, buttons react to hover and clicks. All motion is turned off when the device asks for reduced motion.
+- **Per-library branding:** a library's own color, logo and display name replace the Hub's primary color and logo while it is the active context (§7.4).
+
+### 3.4 Soft delete
+
+Records carry an active/inactive flag. Deactivated records are hidden from normal views and can be reactivated.
+
+## 4. Visitor (member)
+
+### 4.1 Registration
+
+- Self-registration on the site, or in-person registration by a worker.
+- **All personal data fields (§4.2, except the photo) are required at sign-up.** The address is filled in automatically from the CEP.
+- Adults need no approval.
+- **Ages 15–17:** allowed with a legal guardian's details (§4.3). They can sign up and log in right away; **joining each library** needs that library's approval.
+- **Under 15:** not allowed.
+
+### 4.2 Personal data collected
+
+| Field | Required | Purpose |
+|---|---|---|
+| Full name | Yes | Identification |
+| CPF | Yes | Login, billing |
+| Birth date | Yes | Minor detection; age-rating restrictions |
+| Address (with CEP) | Yes | Billing |
+| Phone | Yes | Due-date warnings |
+| Email | Yes | Due-date warnings and notifications |
+| Profile photo | No | Profile picture only |
+
+Members edit their **own** personal data; staff cannot edit it.
+
+### 4.3 Minors (15–17)
+
+- **Guardian data** collected at sign-up: full name, CPF, phone, email and relationship (mother, father, legal guardian, other). The guardian must be another person (different CPF and email) and has no account of their own.
+- **Joining a library is a request.** Any staff member of that library (worker, manager or owner) approves it after meeting the guardian, ticking "the guardian authorized this in person and showed an ID document", or refuses it with a reason. The member is emailed the reason and may ask again later. Each library approves separately.
+- Staff see pending requests on an **Approvals** page, with a count badge in the menu. It shows only what approval needs: the minor's name, CPF, birth date, email and phone, and the guardian's details. Viewing it is recorded in the audit log as a personal-data read.
+- **Emails:** approval goes to the member and the guardian. The guardian also gets the **late reminders** and **every fine email** (charged, 4-week, 8-week, paid, waived); warnings before the due date, receipts and line arrivals go only to the minor. A minor turning reminders off does not stop the guardian's copies.
+- Fines from a minor's account are billed to the guardian (marked on the fine); staff contacting about an unpaid fine see the guardian's phone and email.
+- Minors cannot borrow books whose age rating is above their age.
+- **Turning 18:** the account becomes a regular adult account automatically (age is computed from the birth date). Requests still pending are cancelled when they join, since no approval is needed anymore. The daily `end_guardianships` command **deletes the guardian's data** (data minimization), except while fines billed to the guardian are unpaid or awaiting confirmation; it is deleted on a later run once they are settled. This is a deliberate exception to soft delete.
+
+### 4.4 Features
+
+- **Browse any library's catalog**, even before joining (helps choosing a library); only members borrow.
+- The catalog has two sides, **Livros | Revistas**, each listing only its own type. Search by title, author, publisher, ISBN/ISSN, cover headline and genre; filter by genre, age rating and "available now". A magazine's page lists its issues, newest first, each with its availability; loans are per issue.
+- **Book page:** full details plus the number of copies available.
+- Books rated above a minor's age stay visible with the label **"Não disponível para a sua idade"** and no borrow or reserve button.
+- **Becoming a member from the catalog:** visitors browsing a library they have not joined see a banner on its catalog, and a button in place of the borrow button on book and magazine pages, to become a member after a confirmation (adults at once; members aged 15–17 send a request, then see it pending or why it was rejected).
+- **Borrowing starts in the app:** "Pedir empréstimo" on a book or magazine issue holds the first available copy until the end of the pickup window (default: the next day). Staff confirm the pickup at the counter; a request not picked up in time expires and the copy is free again. Members see why they cannot borrow (not a member, no copy free, age rating).
+- **Meus empréstimos:** tabs **Atuais | Na fila | Multas | Histórico**; current requests and loans with a due-date countdown (sage 3+ days, honey 1–2 days, brick due today or late, with a pulsing icon), and a history tab. A summary on the home page shows the counts and the most urgent item.
+- **Renew online, up to and including the due date.** After the due date the book must be returned and borrowed again. Members with an overdue item cannot request or renew anything until they return it.
+- **Join the waiting line** for a book or magazine issue with no copy free, see their **own place in line** ("Você é o 2º da fila") and why they would be skipped right now, and leave the line at any time (see §6.2).
+- Loan history.
+- **Multas tab:** their fines in every library (item, reason, days late, amount, status), with **Pagar online** (simulated — see §6.5). A late loan shows the fine accrued so far (payable after the return), and the home page warns about unpaid fines with a link to the tab.
+- **Email notices** (also shown in the app where relevant):
+  - Daily at 08:00: **due in 2 days**, **due today** (with whether it can be renewed online), **late** the day after the due date and then **weekly until returned**, each with the fine so far.
+  - Events: **request ready** (pick up by…), **request expired**, **your turn in the line** (pick up by…), **return receipt**, or instead the **fine charged** when the return or loss caused one, and **fine paid** or **waived** (with the reason).
+  - Fines unpaid for **4 weeks** and **8 weeks** (§6.3).
+  - Each notice goes out once; a missed day is caught up. An email failure never undoes the action and is retried the next time.
+- **Preferências** (in every menu): language, and a switch that turns off **reminders and receipts** (due dates, late reminders, receipts, request ready/expired). Line arrivals, fine emails and account emails are always sent.
+- **Meu perfil** (in every menu): personal data read-only (name and birth date change only at the library desk, with an ID; the CPF never changes); phone and address editable; a new email takes effect only when the link sent to it is opened (the old address is told); **Baixar meus dados** as a readable PDF or JSON (portability), with everything kept about the person, including their access records; **Excluir minha conta** (see §2.1). Each change, download and deletion step is audited (field names only, never values).
+- **Digital library card** (**Carteirinha**): one per library, created when the membership starts (for members aged 15–17, when staff approve). It shows the library, the name, an 8-digit member number, the member since date, a live status (Ativo / Bloqueado) and a QR code holding the number. Never the CPF. It can be downloaded as a PDF at real card size, to print.
+  - **Photo (optional):** added only by the member, after ticking a consent box; the same photo is used on all their cards, and they can remove it at any time. Without one, the card shows the initials. Photos are re-encoded (no location or other metadata) and kept in private storage, shown only to the member and to staff of their libraries. When a member aged 15–17 adds one, the guardian is emailed and can ask for its removal.
+
+## 5. Worker
+
+- Register members in person; approve or refuse library join requests from members aged 15–17 (§4.3).
+- Block and unblock members. **Cannot edit members' personal data.**
+- Register books and magazines and their individual copies (*exemplares*).
+- **Magazines:** a magazine title with its issues, each issue with its own copies. No free service looks magazines up by ISSN, so staff type the title in once (the ISSN is optional, checked for typos with its check digit, and unique per library). Issue: number (free text, e.g. "482" or "Edição especial"), year, optional month, optional cover headline, cover photo and notes. The **age rating is set on the magazine** and applies to every issue.
+- **ISBN lookup:** on entering an ISBN (10 or 13 digits, validated and stored as ISBN-13), fetch title, subtitle, authors, publisher, year, pages, language, synopsis, cover and, when Open Library has it, the CDD number, asking **BrasilAPI → Google Books → Open Library**. The first service that knows the book wins; later ones only fill empty fields. Each field shows which service it came from until edited. Fill in manually if none find it. The worker reviews before saving. Results are cached for a day, but only 10 minutes when a service failed (e.g. Google's daily limit), and the form then says which service couldn't be reached and that data may be missing. Without `GOOGLE_BOOKS_API_KEY`, Google's free daily limit is shared and runs out; a free key gives the platform its own limit.
+- **Book data kept per library:** each library has its own record of a book (an ISBN appears once per library).
+- **Age rating** (*classificação indicativa*: L, 10, 12, 14, 16, 18) is **required** and always chosen by staff: the services do not provide the Brazilian rating. When Google marks a book as adult content, the form suggests 18.
+- **Genres:** several per book. A standard list (Romance, Aventura, Policial, Suspense, Terror, Fantasia, Ficção científica, Drama, Humor, Poesia, Biografia, História, Autoajuda, Religião, Infantil, Juvenil, Didático, Quadrinhos) plus magazine topics (Ciência, Tecnologia, Esportes, Notícias e Atualidades, Moda, Culinária, Games, Variedades, Negócios, Saúde, Viagem), shared by books and magazines, plus genres each library's **managers and owners** add for themselves. The lookup suggests genres from the services' categories; staff confirm.
+- **Shelf location** (typed by staff) and optional **classification** (CDD/CDU).
+- Optional **replacement value** (R$) per book or magazine (one value for all its issues), the base for late, damage and loss fees; empty uses the library's default (§6.3).
+- **Covers** are downloaded once and stored by the platform, never loaded from third-party servers in visitors' browsers (their IPs would leak). Staff can upload their own photo; every image is re-encoded (JPEG, max. 600×900), which also strips metadata such as GPS location.
+- **Copies:** each gets a **registration number** (*número de tombo*) assigned automatically, **in sequence per library without gaps** (000001, 000002…), one sequence for books and magazines alike, plus condition, acquisition (purchase, donation, other) and date.
+- **Circulation desk (Balcão):** requests waiting for pickup and overdue loans; find a member by name or CPF (their open loans and requests) or a copy by registration number; confirm pickups, cancel requests and register returns with on-screen buttons (no barcode scanner). Opening a member's panel is recorded as a personal-data view.
+- **Empréstimos page:** every open loan and request of the library in one table, most urgent first (by due date, or pickup deadline for requests), with filters (all, on loan, waiting for pickup, due within 2 days, overdue) and their counts, search by member, CPF, title or registration number, and the pickup/return buttons in each row. **Exportar CSV / Exportar PDF** download the list with the filter and search on screen (all staff roles): member name and card number, item, registration number, status, pickup date, due date (or pick-up-by date) and days late; never CPF or contact data. The CSV uses ";" and UTF-8 so Excel in Portuguese opens it directly, and text that looks like a formula is stored as text. Each export is recorded in the audit log (filter and member ids; the search text is not logged, as it may hold part of a CPF).
+- **Condition check at every pickup and return:** the form starts with the last condition found; each copy keeps a **condition history** (registration, each pickup and return, staff changes) showing when it changed, who recorded it and on whose loan.
+- **Cannot renew loans on behalf of members.**
+- **Filas page:** every book and magazine issue with people waiting, in one list, longest wait first, with search. Each shows how many are waiting, since when, its copies (free, on loan, waiting for pickup, unavailable) and the next expected return. Clicking one opens its line in a pop-up (full screen on phones).
+- See the **whole waiting line** of a book or issue (in order, with who can't take a copy right now and why) and remove someone from it. A copy set aside from a line is picked up like any other request; staff see no difference.
+- **Blocking members** from their Balcão panel (see §6.4).
+- **Membros page** (all staff roles): every active member of the library with search by name or CPF, and filter chips with counts:
+  - **Todos**, **Ativos** (a loan picked up within the chosen period), **Inativos** (none in that period), **Atrasados**, **Multas em aberto** (unpaid or awaiting confirmation), **Bloqueados** and **Menores**.
+  - One box sets the period for both Ativos and Inativos: 3 months by default, or 6 or 12.
+  - Sortable columns: all-time loans and reservations at this library, last loan and member since.
+  - Clicking a name opens the Balcão panel in a pop-up.
+  - Viewing a page of members is recorded in the audit log as a personal-data view.
+- **Fines at the desk:** the member's panel in the Balcão lists their unsettled fines, with **Registrar pagamento** (cash, Pix or card), **Confirmar pagamento** for simulated online payments, and **Perdoar** (waive, with a required reason kept in the audit log). No partial payments.
+- **Multas page:** the library's fines with filters and counts: awaiting confirmation, unpaid, unpaid **+4 weeks**, unpaid **+8 weeks**, and paid/waived; search by member or CPF; the total owed. The +4 and +8 weeks lists show the phone and email to contact (the guardian's for fines from a minor's account); showing them is recorded as a personal-data view. The 4- and 8-week emails go out automatically; calls are made manually.
+- Mark copies as damaged, lost or under repair.
+- **Digital cards at the desk:** the Balcão search also finds a member by card number, typed, read by a USB barcode reader, or scanned with the camera (**Ler QR**; decoded in the browser). The member panel (in the Balcão and in the Membros pop-up) shows the photo and the card number, with **Ver carteirinha** (the card exactly as the member sees it, with its PDF to print for them; opening it is recorded as a personal-data view), **Gerar novo número** (for a lost phone or a leaked card: the old number and QR stop working at once) and **Remover foto** (for an unsuitable photo). Both are recorded in the audit log. Staff cannot add or change a photo.
+- Only sees their own library's data.
+- Cannot physically delete records (deactivate only).
+
+## 6. Library rules (configurable)
+
+### 6.1 Loan rules
+
+- Configured per library on its **settings page** by owners and managers: **loan length** (default 7 days; each renewal adds the same), **online renewals** (default 1), **items per member** (loans plus requests waiting for pickup; default 5), **days to pick up a request** (default 1) and the **fine speed** (days late until the fine reaches the replacement value; default 30). This is the library's **general rule**.
+- **Opening hours** (Configurações; owners and managers): each weekday is closed or open with an opening and a closing time. Libraries start Monday to Friday, 8h–18h. Due dates and pickup deadlines that fall on a day the library is closed (a closed weekday, a holiday or a closure) move to the next day it opens; a library open on Saturdays has Saturday deadlines.
+- **Holidays and special days:** Brazilian national holidays are loaded automatically from BrasilAPI once a year (computed locally if it cannot be reached) and start closed; the library can open on any of them with that day's own hours. The library also adds its own days (one day or a date range, with a reason) as *closed* or with *special hours*: city and state holidays, recesses, closures, shorter days. Before a closure is added, the form says how many returns and pickups fall in it and to which day they move.
+- When the schedule changes, open loans and pickup requests whose deadline now falls on a closed day move to the next open day, and each person is emailed the new date (not optional). Deadlines are only ever moved later, never earlier: removing a closure keeps the dates already moved. Changes are recorded in the audit log.
+- The **library page** shows whether it is open now (and until when, or when it opens next), the weekly hours and the upcoming holidays and special days, each closed or with its hours.
+- **Rule profiles** (Configurações › Perfis de regra; owners and managers): named rules such as "Lançamento" or "Obra rara". Each sets the loan length, online renewals and fine speed, each either *same as the general rule* (follows later changes to it) or a custom value, or makes its items **reading at the library only** (not lent). Staff pick the general rule or a profile on each **book** and each **magazine title** (it covers all its issues and copies). Deleting a profile puts its items back on the general rule (the profile is deactivated, not erased).
+  - Rules are **fixed at pickup**: changes apply only to new loans; a loan keeps its length, renewals and fine speed until returned.
+  - Making items reading-only (a profile switched to it, or an item moved to such a profile) **cancels their requests waiting for pickup and their waiting lines**, with an email to each person; the forms say beforehand how many. Loans already picked up go on until returned.
+  - Members see in the catalog only what differs from the general rule (e.g. "Empréstimo de 3 dias · sem renovação"); reading-only items show **Consulta local** and **Leia na biblioteca** instead of the borrow button, and the *Disponíveis para empréstimo* filter leaves them out.
+  - Every profile change is audited.
+- A copy cannot be deactivated while it is on loan or held for someone.
+- **Leaving a library:** items on loan and unsettled fines (unpaid or awaiting confirmation) block it. Requests waiting for pickup and places in line are cancelled after the member confirms; the leave dialog says what will be cancelled.
+
+### 6.2 Reservations
+
+- A member joins the **waiting line** for a title (a book or a magazine issue, not a specific copy) only when no copy is free; otherwise they request it directly.
+- **Limit:** reservations have their own limit per library (**default 3**, configurable on the settings page, 0 = no reservations); they do not count toward the items-per-member limit. Members with an overdue item or an unpaid fine cannot join a line.
+- **When a copy becomes free** (a return, a cancelled or expired request, copies added or repaired) it is **held automatically for the first person in line who can borrow it**, as a normal pickup request with the usual pickup window (default 1 day). If it is not picked up in time, it goes to the next person.
+- **Whoever cannot borrow at that moment** (at the item limit, an overdue item, the age rating) is **skipped but keeps their place**, and gets the next copy once they can borrow again. Members who left the library lose their place; reservations for items removed from the catalog are cancelled.
+- **Nobody jumps the line:** a direct request first serves the people in line.
+- **No online renewal while someone is waiting** for the title.
+- Members see only their own position; staff see the whole line and can remove someone from it.
+- A worker confirms the pickup, as for any request.
+
+### 6.3 Fines
+
+- **Replacement value:** each book or magazine may have its own; otherwise the library's **default replacement value** (settings page, default R$ 50,00) applies.
+- **Late fee:** the replacement value divided by the rule's **fine speed** (30 days by default) **per calendar day late**, capped at the replacement value (reached after that many days). While the item is late the member and staff see the fine accrued so far; it becomes payable **only once the item is back**.
+- **Damage or loss:** when a return is registered as *Danificado* or *Extraviado*, staff are asked **"Cobrar taxa de reposição?"** with the replacement value pre-filled and editable. *Extraviado* ends the loan as **lost**, marks the copy lost and stops the late fee; with no amount given, a loss charges the replacement value.
+- **One charge per loan:** the **highest** of the late fee and the damage or loss fee (not the sum). The return dialog previews it.
+- Statuses: *em aberto* → *aguardando confirmação* (paid online) → *paga*, or *perdoada* (waived by staff with a reason).
+- **Emails for unpaid fines** (also to the guardian for fines from a minor's account): after **4 weeks**, a reminder that a month has passed since the fine; after **8 weeks**: *"Sua multa de R$ X está em aberto há mais de 8 semanas. Se não for paga, a biblioteca poderá adotar as medidas legais cabíveis."* Staff also use the +4 and +8 weeks lists on the Multas page to call; SMS/WhatsApp come later.
+- Every charge, payment, confirmation and waiver is recorded in the audit log.
+
+### 6.4 Blocking
+
+- **Unpaid fines** block requesting, renewing and joining waiting lines in that library (a fine paid online and awaiting confirmation does not), and leaving the library (until confirmed).
+- **Staff blocks:** any staff member (worker, manager or owner) can block a member from the member's panel in the Balcão, with a **required reason** (up to 500 characters, shown to the member) and an **optional last day** (empty = until lifted). Any staff member can **lift it early**.
+  - The effect is the same as unpaid fines: no requesting, renewing or joining waiting lines in that library. Browsing, returning items and leaving the library still work. Places in line are kept (the person is skipped while blocked), and copies free at that moment are handed to them when the block is lifted.
+  - A block ends after its last day, or when lifted. It is kept as history: the panel shows the active block (reason, until when, by whom) and up to 5 earlier ones.
+  - The member sees a banner with the reason and end date on Meus empréstimos and on that library's catalog. They are emailed when blocked and when the block is lifted (the guardian too, for members aged 15–17). Blocks and lifts are recorded in the audit log.
+
+### 6.5 Payments
+
+- **First version:** the member clicks "Pagar online", the fine becomes *aguardando confirmação* (no money moves), and a worker confirms it as paid. Counter payments are registered by the worker with the method (cash, Pix, card). No partial payments.
+- **Later:** a real payment provider integration with **one payment account per library**; the provider replaces the worker confirmation step.
+
+## 7. Manager and owner
+
+| Feature | Owner | Manager |
+|---|---|---|
+| Create, edit and deactivate staff accounts; reset their passwords | ✓ | |
+| Library settings (loan rules, fines, pickup window, opening hours, holidays) | ✓ | ✓ |
+| All worker features | ✓ | ✓ |
+| Dashboard and reports (active and overdue loans, most borrowed, fine revenue, new members), PDF/Excel export (§7.1) | ✓ | ✓ |
+| Audit log viewer | ✓ | ✓ |
+| LGPD panel (data requests, privacy policy, DPO contact) | ✓ | ✓ |
+| Branding (logo, name, colors) | ✓ | ✓ |
+
+Workers **cannot** see the dashboard or reports.
+
+### 7.1 Dashboard and reports (Painel)
+
+- **Painel** in the menu of owners and managers. **Period:** 7 days, 30 days (default), this month, last month, this year, or a custom range (up to today, at most two years). Each period is compared with the one before: rolling and custom periods with the same number of days right before; "this month" with the same days of the previous month; "last month" with the month before; "this year" with the same days of last year.
+- **Cards:** active loans now, overdue now (share of active), pickups in the period, fine revenue (with the amount outstanding now and the amount waived in the period), new members; each with its change against the previous period.
+- **Charts** (per day up to a month, per week up to a quarter, per month beyond): pickups (this period and the previous one, lined up step by step from each period's start), fines received at the counter (cash, Pix, card) and confirmed online, new members (adults and ages 15–17). Revenue counts when the money is confirmed, never a pending online payment.
+- **Most borrowed:** top 10, all items, books only or magazine issues only.
+- **Overdue now:** member name, card number, item and registration number, due date, days late and fine so far; never CPF or contact data. It is loaded separately from the numbers and once per visit, and opening it is recorded as a personal-data view when it lists anyone. If it fails to load it shows its own error, apart from the numbers; while a period loads or after it fails, the old numbers are hidden and the exports are disabled.
+- **Exportar PDF** (summary, top 10, revenue by payment method, overdue list; for printing) and **Exportar Excel** (one sheet per topic, with real numbers, dates and R$ formats), in the person's language. Both carry the LGPD notice that they contain personal data (at the end of the PDF and of the Excel summary sheet), and every download is recorded in the audit log (`reports.exported`, with format, period and member ids).
+- Someone who leaves a library and joins again keeps the original join date, so they are not counted again as a new member.
+
+### 7.2 Audit log (Auditoria)
+
+- **Auditoria** in the menu of owners and managers (not workers): the library's events, newest first, 50 per page, kept for 1 year. **No export**: the log can only be viewed in the app.
+- **Filters:** from/to dates (São Paulo days), category (loans and waiting lines, fines, catalog, members and staff, personal data and privacy, settings and opening hours, reports and audit), action within the category, and the person who acted (by name). The action menu offers only actions a library can have.
+- **Each row:** date and time, who (with their current role in the library, or "Sistema" for automatic actions), the action, what it is about (book and registration number, member, fine…), a summary, and the IP. Opening a row shows every detail in words (amounts in R$, condition, days and hours, fields changed with before → after, members listed, browser and record number), in the person's language.
+- What members do in their own account (login, Meu perfil, downloading their data, deleting the account) is not the library's business and does not appear. Actions of the platform admin in the library (creating, suspending, changing it) appear as "Administração da plataforma", without the admin's name, IP or browser.
+- **Opening the log is recorded** (`audit.viewed`, with the filters used): turning pages or repeating the same filters within 10 minutes adds no record; any other filter (another person searched) does.
+- Recorded library events now also include data requests made and updated, library policies published and accepted, and DPO changes. Opening the LGPD request list or a request is a personal-data read.
+- **Platform admin:** **Auditoria** in the platform menu shows libraries created, changed, suspended or reactivated, first owners added when a library is created, terms and policies published, and the platform admins' own logins and audit views. It never shows library members' data (no member names, no CPFs typed in failed logins). Filters: dates and category.
+
+### 7.3 LGPD panel
+
+**LGPD** in the menu of owners and managers (badge: open requests). Three tabs:
+
+- **Requests (Pedidos):** members' requests about their data in this library. Types: every LGPD art. 18 right (confirmation, access, correction, anonymization/blocking/deletion, portability, deletion of consent-based data, sharing, consequences of not consenting, revocation of consent) plus objection. Current **and former** members may ask (the library still keeps their loans and fines); one open request of each type at a time. The description is optional for confirmation, access, portability, sharing and consent information (art. 18 § 3) and required for the others.
+  - Status: received → in review → answered or refused. Answering or refusing needs a text; drafts can be saved without sending. The member gets an **email at every change** (in their language; answer emails name the DPO).
+  - **15 days** to answer, shown as a countdown (art. 19 II sets it for confirmation and access; the platform uses it for every type). Filters: open, due within 3 days (or late), closed, all.
+  - A manager or owner who is also a member cannot handle their own request.
+  - Name, CPF, email, phone and address are corrected by the member in Meu perfil; the answer can point there.
+- **Privacy policy:** optional, complementary to the platform's, in Portuguese and English, versioned (published versions never change; after version 1 a summary of changes in both languages is required). The panel shows how many current members accepted the version in force.
+  - Joining a library with a policy shows it (with the DPO) and asks "Li e aceito"; the acceptance is recorded with date, IP and browser.
+  - After a new version (or a first one), each member is asked to accept it when that library is their active context ("Agora não" postpones it to the next session). Until they accept, **only that library** refuses new loan requests, renewals and joining waiting lines; places already in line, current loans, other libraries and Meu perfil are not affected, and **data requests are never blocked**.
+- **Data protection officer (DPO):** name and email required, phone optional. Shown on the library page, in the join dialog and on the member's privacy page; without one, members see the library's contact email.
+
+Members reach **Privacidade nesta biblioteca** from the library page: request form, their requests with answers, the DPO and the policy. Data download and account anonymization include library policy acceptances and data requests (anonymization blanks their texts and closes open ones).
+
+### 7.4 Branding (Identidade visual)
+
+**Configurações › Identidade visual**, for owners and managers (other staff and members see the result, not the tab):
+
+- **Display name:** up to 60 characters; blank = the registered name. Shown in the menu and header, the context switcher, the card, PDFs and library emails. Legal records (data download, policy, platform admin) keep the registered name.
+- **Logo:** PNG, JPG or WebP up to 1 MB, from 64 to 4096 px a side; no SVG. The server checks the real content (only those decoders run), applies the photo rotation and re-encodes it as a PNG of at most 512 px, without metadata (EXIF, XMP, color profile). Served by a public, versioned URL (emails load it with no login).
+- **Primary color:** one color; ten shades are generated (the chosen color is shade 6). For each mode the shade used is picked so text passes WCAG AA 4.5:1 (white text in light mode, dark text in dark mode); a color is never refused, a too-light one shows a warning and uses a darker shade of itself. The screen lists the contrast checks and previews light and dark. **Voltar ao padrão do Hub** resets only the color.
+- **Where it applies:** the whole app while the library is the active context (buttons, links, menu highlight, badges), the header (logo and name, with "Hub dos Livros" kept at the bottom of the page), the digital card and its PDF, the dashboard and loans PDFs and emails sent on the library's behalf (header color, logo, name, button). The app background, status colors (late, due soon, paid), the login screen, platform emails (account, password, terms) and staff invitations keep the Hub look.
+- Every change is recorded in the audit log (name/color with before → after; logo changed or removed).
+
+## 8. Architecture
+
+| Area | Decision |
+|---|---|
+| Backend | Python, **Django** + **Django REST Framework** (API) |
+| Frontend | Separate SPA: **React + TypeScript** (Vite), **Mantine** component library |
+| Database | **PostgreSQL**; tenant isolation by `library_id` (row-level security considered) |
+| Authentication | CPF + password; secure session cookies with CSRF protection; **2FA planned for later** |
+| i18n | Django translations (backend, emails) + frontend i18n (pt-BR / en) |
+| Email | Free SMTP for development and testing |
+| Runtime | **Docker Compose**, running locally; hosting target to be decided |
+| Tests | pytest (backend) and frontend tests, run by **GitHub Actions** on every pull request |
+| Repository | Public on GitHub, protected `main` |
+
+## 9. Development workflow
+
+- `main` is protected: changes arrive only through pull requests.
+- One branch per task, named by type: `feat/...`, `fix/...`, `docs/...`, `chore/...`, `refactor/...`, `test/...`.
+- Commit messages follow **[Conventional Commits](https://www.conventionalcommits.org/)**, e.g.:
+  - `feat: add ISBN lookup with BrasilAPI fallback`
+  - `fix: prevent renewal after due date`
+  - `docs: update loan rules`
+- Never commit secrets; configuration comes from environment variables (`.env`, not committed).
+
+## 10. Roadmap
+
+Phase 1 authentication work is split into pull requests: `feat/auth-core` (CPF login, registration, email
+confirmation, password reset, lockout), `feat/libraries-roles` (libraries, roles, staff, membership, per-role
+menus, staff session timeout), `feat/lgpd-consent` (consent records, audit log start) and
+`feat/minor-registration` (ages 15–17 with guardian data and worker approval).
+
+| Phase | Scope |
+|---|---|
+| **1 — Foundation (MVP)** | Logins and the 5 roles; pt-BR/English; LGPD basics (consent, privacy policy, audit log, soft delete); platform admin creates libraries; visitor registration and joining libraries; minors 15–17 with approval and guardian data; catalog and copies with ISBN lookup; loans, returns, renewals and countdown |
+| **2 — Library operations** | Reservations and waiting list (1-day pickup); fines for late returns and damage (simulated online payment and counter payment); blocking members; email notifications; digital library card; per-library and per-book loan rules |
+| **3 — Management** | Dashboard and reports with PDF/Excel export; LGPD panel; branding; audit log viewer |
+| **Later** | Real online payments per library; browsing without an account; SMS/WhatsApp; 2FA; production hosting |

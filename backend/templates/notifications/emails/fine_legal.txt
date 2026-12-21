@@ -1,0 +1,9 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% if guardian %}{% blocktranslate %}This notice is about {{ member }}'s account at {{ library }}, billed to you as the guardian.{% endblocktranslate %}
+
+{% endif %}{% blocktranslate %}Your fine of {{ amount }} has been unpaid for more than 8 weeks. If it is not paid, the library may take the appropriate legal measures.{% endblocktranslate %}
+
+{% blocktranslate %}Item: {{ item }}.{% endblocktranslate %} {% translate "It can be paid online on Hub dos Livros or at the library counter." %}
+
+{{ link }}{% endautoescape %}

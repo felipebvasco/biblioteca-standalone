@@ -1,0 +1,9 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=guardian.full_name %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate with member_name=member.full_name %}{{ member_name }} added a photo to their digital library card on Hub dos Livros.{% endblocktranslate %}
+
+{% blocktranslate %}The photo is only shown on the card, to the member and to the staff of their libraries, so they can be identified at the desk.{% endblocktranslate %}
+{% if libraries %}
+{% blocktranslate %}Libraries:{% endblocktranslate %} {{ libraries|join:", " }}
+{% endif %}
+{% blocktranslate with member_name=member.full_name %}If you do not agree, ask {{ member_name }} to remove it in the app, or ask any of these libraries to remove it.{% endblocktranslate %}{% endautoescape %}

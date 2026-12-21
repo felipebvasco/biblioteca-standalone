@@ -1,0 +1,3 @@
+{% load i18n %}{% autoescape off %}{% if footer.library %}{{ footer.library }}{% if footer.phone %} · {{ footer.phone }}{% endif %}{% if footer.email %} · {{ footer.email }}{% endif %}
+{% endif %}{% translate "Hub dos Livros: your libraries in one place." %}{% if footer.note %}
+{{ footer.note }}{% endif %}{% endautoescape %}

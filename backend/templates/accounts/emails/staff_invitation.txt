@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=user.get_short_name %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate %}You have been added as {{ role }} at {{ library }} on Hub dos Livros. Create your password by opening the link below:{% endblocktranslate %}
+
+{{ link }}
+
+{% translate "Your login is your CPF. If you were not expecting this invitation, you can ignore this email." %}{% endautoescape %}

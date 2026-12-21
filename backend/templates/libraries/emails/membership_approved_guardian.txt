@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=guardian.full_name %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate with member_name=member.full_name %}With your authorization, {{ member_name }} is now a member of {{ library }} on Hub dos Livros.{% endblocktranslate %}
+
+{% blocktranslate %}As the legal guardian, you will receive notices about due dates and fines, and fines are billed to you.{% endblocktranslate %}
+
+{% blocktranslate %}If you did not authorize this, please contact the library.{% endblocktranslate %}{% endautoescape %}

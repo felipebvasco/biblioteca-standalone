@@ -1,0 +1,9 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=member.get_short_name %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate %}Your request to join {{ library }} was not approved.{% endblocktranslate %}
+
+{% translate "Reason:" %} {{ reason }}
+
+{% blocktranslate %}You can send a new request later on Hub dos Livros:{% endblocktranslate %}
+
+{{ link }}{% endautoescape %}

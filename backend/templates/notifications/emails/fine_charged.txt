@@ -1,0 +1,9 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% if lost %}{% blocktranslate with date=returned_at|date:"SHORT_DATE_FORMAT" %}On {{ date }}, {{ library }} registered {{ item }} (copy {{ copy }}) as lost.{% endblocktranslate %}{% else %}{% blocktranslate with date=returned_at|date:"SHORT_DATE_FORMAT" %}We registered the return of {{ item }} (copy {{ copy }}) at {{ library }} on {{ date }}.{% endblocktranslate %}{% endif %}
+
+{% if guardian %}{% blocktranslate %}A fine of {{ amount }} was charged on {{ member }}'s account ({{ reason }}). As the guardian, it is billed to you.{% endblocktranslate %}{% else %}{% blocktranslate %}A fine of {{ amount }} was charged ({{ reason }}).{% endblocktranslate %}{% endif %}
+
+{% translate "It can be paid online on Hub dos Livros or at the library counter. While it is unpaid, no new items can be borrowed or renewed." %}
+
+{{ link }}{% endautoescape %}

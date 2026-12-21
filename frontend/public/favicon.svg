@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Hub dos Livros</title>
+  <circle cx="32" cy="32" r="32" fill="#1F2232"/>
+  <g transform="translate(12 18) scale(0.8333)">
+    <path d="M24 6 C18 1 8 1 2 4 V32 C8 29 18 29 24 34 Z" fill="#E88873"/>
+    <path d="M24 6 C30 1 40 1 46 4 V32 C40 29 30 29 24 34 Z" fill="#E0AC9D"/>
+  </g>
+</svg>

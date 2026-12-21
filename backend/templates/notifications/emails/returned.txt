@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate with date=returned_at|date:"SHORT_DATE_FORMAT" %}We registered the return of {{ item }} (copy {{ copy }}) at {{ library }} on {{ date }}. Thank you!{% endblocktranslate %}
+
+{{ link }}{% endautoescape %}

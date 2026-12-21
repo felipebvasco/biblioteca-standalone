@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% if pickup %}{% blocktranslate with old=old|date:"SHORT_DATE_FORMAT" new=new|date:"SHORT_DATE_FORMAT" %}{{ library }} will be closed on {{ old }}, so you can pick up {{ item }} until {{ new }}.{% endblocktranslate %}{% else %}{% blocktranslate with old=old|date:"SHORT_DATE_FORMAT" new=new|date:"SHORT_DATE_FORMAT" %}{{ library }} will be closed on {{ old }}, so the new due date for {{ item }} is {{ new }}.{% endblocktranslate %}{% endif %}
+
+{% translate "Nothing else changes. You can see your loans on Hub dos Livros." %}
+
+{{ link }}{% endautoescape %}

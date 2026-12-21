@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate with date=due_date|date:"SHORT_DATE_FORMAT" %}{{ item }}, borrowed from {{ library }}, is due on {{ date }}.{% endblocktranslate %}
+
+{% if can_renew %}{% translate "If you need more time, you can renew it online until the due date." %}{% else %}{% translate "It can't be renewed online, so please return it by then." %}{% endif %}
+
+{{ link }}{% endautoescape %}

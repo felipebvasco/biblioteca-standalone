@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% if guardian %}{% blocktranslate %}A month has passed since the fine of {{ amount }} on {{ member }}'s account at {{ library }} ({{ item }}), and it is still unpaid.{% endblocktranslate %}{% else %}{% blocktranslate %}A month has passed since your fine of {{ amount }} at {{ library }} ({{ item }}), and it is still unpaid.{% endblocktranslate %}{% endif %}
+
+{% translate "It can be paid online on Hub dos Livros or at the library counter." %}
+
+{{ link }}{% endautoescape %}

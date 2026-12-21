@@ -1,0 +1,11 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% if guardian %}{% if ends_on %}{% blocktranslate with date=ends_on|date:"SHORT_DATE_FORMAT" %}{{ library }} blocked {{ member }}'s account until {{ date }}.{% endblocktranslate %}{% else %}{% blocktranslate %}{{ library }} blocked {{ member }}'s account until further notice.{% endblocktranslate %}{% endif %}{% else %}{% if ends_on %}{% blocktranslate with date=ends_on|date:"SHORT_DATE_FORMAT" %}{{ library }} blocked your account until {{ date }}.{% endblocktranslate %}{% else %}{% blocktranslate %}{{ library }} blocked your account until further notice.{% endblocktranslate %}{% endif %}{% endif %}
+
+{% blocktranslate %}Reason: {{ reason }}{% endblocktranslate %}
+
+{% translate "While blocked, no items can be requested or renewed there, and no waiting lines can be joined. Places already in line are kept. Borrowed items can still be returned." %}
+
+{% translate "Questions? Contact the library." %}
+
+{{ link }}{% endautoescape %}

@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=user.get_short_name %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate with date=date|date:"SHORT_DATE_FORMAT" %}As you asked, your Hub dos Livros account was deactivated. On {{ date }} your personal data (name, CPF, contacts and photo) will be deleted for good.{% endblocktranslate %}
+
+{% translate "Changed your mind? Log in again before that date and the deletion is cancelled." %}
+
+{{ link }}{% endautoescape %}

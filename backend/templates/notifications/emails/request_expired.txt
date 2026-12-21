@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate with date=hold_until|date:"SHORT_DATE_FORMAT" %}Your request for {{ item }} at {{ library }} expired because it was not picked up by {{ date }}. The copy was released.{% endblocktranslate %}
+
+{% translate "You can request it again on Hub dos Livros whenever a copy is available." %}
+
+{{ link }}{% endautoescape %}

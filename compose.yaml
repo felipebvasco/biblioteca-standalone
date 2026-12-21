@@ -1,0 +1,76 @@
+# Local development environment.
+#   cp .env.example .env
+#   docker compose up --build
+# Frontend: http://localhost:5173   API: http://localhost:8000/api/
+# Mailpit (local inbox for emails sent by the app): http://localhost:8025
+
+services:
+  db:
+    image: postgres:17-alpine
+    env_file: .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      EMAIL_URL: smtp://mailpit:1025
+    volumes:
+      # ":z" relabels the folder for SELinux (Fedora); harmless elsewhere.
+      - ./backend:/app:z
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  scheduler:
+    # Runs the daily jobs: request expiry (00:10), turning-18 cleanup (03:00),
+    # anonymizing deleted accounts (03:30),
+    # audit log pruning (04:00) and the emails (08:00). Missed jobs run at start-up.
+    build: ./backend
+    command: python manage.py run_scheduler
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      EMAIL_URL: smtp://mailpit:1025
+    volumes:
+      - ./backend:/app:z
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      backend:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    volumes:
+      - ./frontend:/app:z
+      # Keep the container's node_modules instead of the host's.
+      - /app/node_modules
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - backend
+
+  mailpit:
+    # Catches every email the app sends; nothing leaves your machine.
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  pgdata:

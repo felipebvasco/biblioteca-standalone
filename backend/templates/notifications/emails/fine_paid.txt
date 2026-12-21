@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% if guardian %}{% blocktranslate %}The payment of {{ amount }} for the fine on {{ member }}'s account at {{ library }} ({{ item }}) was registered ({{ method }}). Thank you!{% endblocktranslate %}{% else %}{% blocktranslate %}Your payment of {{ amount }} for the fine at {{ library }} ({{ item }}) was registered ({{ method }}). Thank you!{% endblocktranslate %}{% endif %}
+
+{{ link }}{% endautoescape %}

@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% blocktranslate %}{{ item }}, borrowed from {{ library }}, is due today.{% endblocktranslate %}
+
+{% if can_renew %}{% translate "Return it at the library or renew it online today." %}{% else %}{% translate "Please return it at the library today. From tomorrow on, a late fee is charged for each day." %}{% endif %}
+
+{{ link }}{% endautoescape %}

@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hello, {{ name }}!{% endblocktranslate %}
+
+{% if was_in_line %}{% blocktranslate %}{{ library }} now keeps {{ item }} for reading at the library only, so it is no longer lent. Your place in the waiting line was cancelled.{% endblocktranslate %}{% else %}{% blocktranslate %}{{ library }} now keeps {{ item }} for reading at the library only, so it is no longer lent. Your request waiting for pickup was cancelled.{% endblocktranslate %}{% endif %}
+
+{% translate "You can still read it at the library during its opening hours." %}
+
+{{ link }}{% endautoescape %}
