@@ -86,7 +86,7 @@ def test_reminders_can_be_turned_off_but_line_arrivals_cannot(
     mail.outbox.clear()
     request = request_book(client_for(member), library, book)  # nothing free: join the line
     assert request.json()["code"] == "no_copy"
-    client_for(member).post(reverse("book-reserve", args=[library.pk, book.pk]))
+    client_for(member).post(reverse("book-reserve", args=[book.pk]))
     give_back(client_for(worker), library, first.pk)
     assert [m.subject for m in to(member.email)] == [
         f"Your turn in line: Dom Casmurro - {library.name}"
@@ -140,7 +140,7 @@ def test_receipt_or_fine_email_at_return_and_guardian_copy(library, worker, memb
     late = borrow(worker, minor, library, book, due_in=-3)
     mail.outbox.clear()
     staff.post(
-        reverse("loan-return", args=[library.pk, late.pk]),
+        reverse("loan-return", args=[late.pk]),
         {"condition": "lost"},
         format="json",
     )

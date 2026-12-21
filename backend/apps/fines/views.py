@@ -64,7 +64,7 @@ class StaffMixin(LibraryScopedMixin):
 class LibraryFines(StaffMixin, APIView):
     """The library's fines by situation, with counts; the aging lists show who to contact."""
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         from apps.catalog.views import BookPagination
 
         library = self.get_library()
@@ -118,7 +118,7 @@ class StaffFineAction(StaffMixin, APIView):
 
     action = ""
 
-    def post(self, request: Request, library_id: int, fine_id: int) -> Response:
+    def post(self, request: Request, fine_id: int) -> Response:
         library = self.get_library()
         fine = get_object_or_404(Fine, pk=fine_id, library=library)
         try:

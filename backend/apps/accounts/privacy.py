@@ -65,8 +65,6 @@ def deletion_blockers(user: User) -> list[dict]:
                 "amount": None,
             }
         )
-    if user.is_superuser:
-        blockers.append({"code": "platform_admin", "library": "", "count": 1, "amount": None})
     return _merge(blockers)
 
 
@@ -216,7 +214,7 @@ def export_data(user: User) -> dict:
     )
     from apps.loans.models import Loan, Reservation
     from apps.notifications.notify import item_label
-    from apps.privacy.models import DataRequest, LibraryPolicyConsent
+    from apps.privacy.models import DataRequest
 
     guardian = Guardian.objects.filter(minor=user).first()
 
@@ -355,17 +353,6 @@ def export_data(user: User) -> dict:
             }
             for c in Consent.objects.filter(user=user)
             .select_related("document")
-            .order_by("accepted_at")
-        ],
-        "library_policies_accepted": [
-            {
-                "library": c.policy.library.name,
-                "version": c.policy.version,
-                "accepted_at": _iso(c.accepted_at),
-                "ip_address": c.ip_address,
-            }
-            for c in LibraryPolicyConsent.objects.filter(user=user)
-            .select_related("policy__library")
             .order_by("accepted_at")
         ],
         "data_requests": [

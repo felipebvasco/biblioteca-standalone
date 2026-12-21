@@ -1,51 +1,41 @@
 import { describe, expect, it } from 'vitest'
 
 import type { User } from '../api/auth'
-import { MARIA } from '../test/render'
+import { MARIA, staffUser } from '../test/render'
 import { buildContexts, pickContext } from './contexts'
 
 const user = (overrides: Partial<User>): User => ({ ...MARIA, ...overrides })
 
 describe('contexts', () => {
-  it('a new visitor only has the visitor context', () => {
-    expect(buildContexts(user({})).map((c) => c.id)).toEqual(['visitor'])
+  it('a member only has the member view', () => {
+    expect(buildContexts(user({})).map((c) => c.id)).toEqual(['member'])
   })
 
-  it('lists platform, staff roles and memberships in that order', () => {
-    const contexts = buildContexts(
-      user({
-        is_platform_admin: true,
-        staff_roles: [
-          {
-            library_id: 1,
-            library_name: 'A',
-            role: 'worker',
-            pending_requests: 0,
-            open_privacy_requests: 0,
-          },
-        ],
-        memberships: [{ library_id: 2, library_name: 'B', policy_pending: false }],
-      }),
-    )
-    expect(contexts.map((c) => c.id)).toEqual(['platform', 'staff:1', 'member:2'])
+  it('someone waiting for approval (or refused) has the account view', () => {
+    for (const status of ['pending', 'rejected'] as const) {
+      const contexts = buildContexts(user({ membership: { status, rejection_reason: null } }))
+      expect(contexts.map((c) => c.id)).toEqual(['account'])
+    }
+  })
+
+  it('staff-only accounts have only the staff view', () => {
+    expect(buildContexts(staffUser('owner', { member: false })).map((c) => c.id)).toEqual([
+      'staff',
+    ])
+  })
+
+  it('lists the staff view before the member area, with the badge counts', () => {
+    const contexts = buildContexts(staffUser('manager', { pending: 3, privacy: 1 }))
+    expect(contexts).toEqual([
+      { kind: 'staff', id: 'staff', role: 'manager', pendingRequests: 3, openPrivacyRequests: 1 },
+      { kind: 'member', id: 'member' },
+    ])
   })
 
   it('keeps the saved choice when it still exists', () => {
-    const contexts = buildContexts(
-      user({
-        staff_roles: [
-          {
-            library_id: 1,
-            library_name: 'A',
-            role: 'worker',
-            pending_requests: 0,
-            open_privacy_requests: 0,
-          },
-        ],
-        memberships: [{ library_id: 2, library_name: 'B', policy_pending: false }],
-      }),
-    )
-    expect(pickContext(contexts, 'member:2').id).toBe('member:2')
-    expect(pickContext(contexts, 'staff:99').id).toBe('staff:1')
+    const contexts = buildContexts(staffUser('worker'))
+    expect(pickContext(contexts, 'member').id).toBe('member')
+    expect(pickContext(contexts, 'platform').id).toBe('staff')
+    expect(pickContext(buildContexts(user({})), 'staff').id).toBe('member')
   })
 })

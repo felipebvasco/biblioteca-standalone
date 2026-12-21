@@ -115,25 +115,24 @@ function fromBook(book: Book): FormValues {
 /** Register a book (starting from its ISBN) or edit one. Staff only. */
 export function BookFormPage() {
   const params = useParams()
-  const libraryId = Number(params.libraryId)
   const bookId = params.bookId ? Number(params.bookId) : null
   const { data: book } = useApiData(
-    () => (bookId ? catalogApi.book(libraryId, bookId) : Promise.resolve(null)),
-    `${libraryId}/${bookId}`,
+    () => (bookId ? catalogApi.book(bookId) : Promise.resolve(null)),
+    `${bookId}`,
   )
   if (bookId && !book) return <Loader />
-  return <BookForm key={bookId ?? 'new'} libraryId={libraryId} book={book} />
+  return <BookForm key={bookId ?? 'new'} book={book} />
 }
 
-function BookForm({ libraryId, book }: { libraryId: number; book: Book | null }) {
+function BookForm({ book }: { book: Book | null }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const role = user?.staff_roles.find((s) => s.library_id === libraryId)?.role
+  const role = user?.staff_role?.role
   const canAddGenres = role === 'owner' || role === 'manager'
   const { data: genres, reload: reloadGenres } = useApiData(
-    () => catalogApi.genres(libraryId),
-    String(libraryId),
+    () => catalogApi.genres(),
+    'library',
   )
 
   const [lookup, setLookup] = useState<IsbnLookup | null>(null)
@@ -158,7 +157,7 @@ function BookForm({ libraryId, book }: { libraryId: number; book: Book | null })
     setLookupError(null)
     setLookup(null)
     try {
-      const result = await catalogApi.lookupIsbn(libraryId, isbn)
+      const result = await catalogApi.lookupIsbn(isbn)
       setLookup(result)
       const filled: Partial<FormValues> = { isbn: result.isbn }
       for (const field of LOOKUP_FIELDS) {
@@ -199,8 +198,8 @@ function BookForm({ libraryId, book }: { libraryId: number; book: Book | null })
     }
     try {
       const saved = book
-        ? await catalogApi.updateBook(libraryId, book.id, data)
-        : await catalogApi.createBook(libraryId, {
+        ? await catalogApi.updateBook(book.id, data)
+        : await catalogApi.createBook({
             ...data,
             cover_token: lookup?.cover_token ?? '',
             copies: Number(values.copies) || 0,
@@ -211,7 +210,7 @@ function BookForm({ libraryId, book }: { libraryId: number; book: Book | null })
         color: 'green',
         message: t(book ? 'catalog.saved' : 'catalog.created', { title: saved.title }),
       })
-      void navigate(`/libraries/${libraryId}/catalog/${saved.id}`)
+      void navigate(`/catalog/${saved.id}`)
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) {
         form.setErrors(err.fieldErrors)
@@ -244,11 +243,11 @@ function BookForm({ libraryId, book }: { libraryId: number; book: Book | null })
 
   const genreOptions = (genres ?? []).map((g) => ({ value: String(g.id), label: g.name }))
   const coverSrc = lookup?.cover_token
-    ? catalogApi.stashedCoverUrl(libraryId, lookup.cover_token)
+    ? catalogApi.stashedCoverUrl(lookup.cover_token)
     : book?.cover_url
   const backTo = book
-    ? `/libraries/${libraryId}/catalog/${book.id}`
-    : `/libraries/${libraryId}/catalog`
+    ? `/catalog/${book.id}`
+    : '/catalog'
 
   return (
     <Stack py="md">
@@ -300,7 +299,7 @@ function BookForm({ libraryId, book }: { libraryId: number; book: Book | null })
                     {t('catalog.alreadyInCatalog')}{' '}
                     <Anchor
                       component={Link}
-                      to={`/libraries/${libraryId}/catalog/${lookup.existing_book_id}`}
+                      to={`/catalog/${lookup.existing_book_id}`}
                     >
                       {t('catalog.openExisting')}
                     </Anchor>
@@ -439,7 +438,6 @@ function BookForm({ libraryId, book }: { libraryId: number; book: Book | null })
 
           <Card>
             <RuleProfilePicker
-              libraryId={libraryId}
               kind="book"
               value={form.values.rule_profile}
               savedValue={book?.rule_profile == null ? '' : String(book.rule_profile)}
@@ -497,7 +495,6 @@ function BookForm({ libraryId, book }: { libraryId: number; book: Book | null })
 
       <NewGenreModal
         opened={genreModal}
-        libraryId={libraryId}
         onClose={() => setGenreModal(false)}
         onCreated={(id) => {
           reloadGenres()

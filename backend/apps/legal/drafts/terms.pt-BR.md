@@ -2,47 +2,46 @@
 
 ## 1. Aceitação
 
-Ao criar uma conta ou usar a plataforma **Hub dos Livros** ("Plataforma"), operada por **[RAZÃO SOCIAL DO OPERADOR], CNPJ [CNPJ DO OPERADOR]**, você concorda com estes Termos de Uso e com a Política de Privacidade.
+Ao criar uma conta ou usar o sistema da biblioteca **[NOME DA BIBLIOTECA]**, **[RAZÃO SOCIAL], CNPJ [CNPJ]**, com sede em [ENDEREÇO] ("Biblioteca"), você concorda com estes Termos de Uso e com a Política de Privacidade.
 
-## 2. O que é a Plataforma
+## 2. O que é o sistema
 
-A Plataforma é um sistema de gestão usado por **bibliotecas particulares independentes**. Cada biblioteca define suas próprias regras — prazos de empréstimo, renovações, reservas e valores de multas — e é responsável pelo seu acervo e pelo atendimento aos seus membros.
+O sistema é usado pela Biblioteca para gerenciar seu acervo, seus membros, empréstimos, reservas e multas. Ele é instalado e mantido pela própria Biblioteca. A Biblioteca define as regras de uso — prazos de empréstimo, renovações, reservas e valores de multas — e é responsável pelo seu acervo e pelo atendimento aos membros.
 
-## 3. Conta
+## 3. Conta e filiação
 
-- Cada pessoa pode ter **uma única conta**, identificada pelo CPF.
+- Cada pessoa pode ter **uma única conta**, identificada pelo CPF. Ter uma conta ativa de membro é ser membro da Biblioteca.
 - Os dados informados devem ser **verdadeiros e atualizados**.
 - Você é responsável por manter sua senha em sigilo e pelas atividades feitas com sua conta.
 - É preciso **confirmar o e-mail** antes do primeiro acesso.
-- Pessoas de **15 a 17 anos** podem se cadastrar informando os dados de um responsável legal. A entrada em cada biblioteca depende da aprovação da equipe. Menores de 15 anos não podem se cadastrar.
+- Pessoas de **15 a 17 anos** podem se cadastrar informando os dados de um responsável legal; a filiação depende da aprovação da equipe, depois que o responsável autorizar pessoalmente. Menores de 15 anos não podem se cadastrar.
 
-## 4. Uso das bibliotecas
+## 4. Uso da Biblioteca
 
-- Você pode entrar em uma ou mais bibliotecas. A entrada é imediata para maiores de 18 anos; para menores, depende da aprovação da equipe de cada biblioteca.
-- Empréstimos, renovações, reservas e devoluções seguem as regras de cada biblioteca.
-- **Multas** podem ser cobradas por atraso na devolução e por danos ou perda de livros, conforme os valores definidos pela biblioteca. Multas de membros menores de idade são cobradas do responsável legal.
-- A biblioteca pode bloquear um membro, por exemplo, por atrasos ou multas não pagas.
-- Você pode sair de uma biblioteca quando quiser, desde que não tenha empréstimos ou multas pendentes nela.
+- Empréstimos, renovações, reservas e devoluções seguem as regras da Biblioteca, mostradas no sistema.
+- **Multas** podem ser cobradas por atraso na devolução e por danos ou perda de itens, conforme os valores definidos pela Biblioteca. Multas de membros menores de idade são cobradas do responsável legal.
+- A Biblioteca pode bloquear um membro, por exemplo, por atrasos ou multas não pagas.
+- Você pode encerrar sua filiação excluindo a conta em **Meu perfil**, desde que não tenha empréstimos ou multas pendentes.
 
 ## 5. Conduta
 
-É proibido: usar dados de outra pessoa; tentar acessar contas, informações ou áreas sem autorização; interferir no funcionamento da Plataforma; ou usá-la para fins ilegais.
+É proibido: usar dados de outra pessoa; tentar acessar contas, informações ou áreas sem autorização; interferir no funcionamento do sistema; ou usá-lo para fins ilegais.
 
-## 6. Contas de funcionários
+## 6. Contas da equipe
 
-Funcionários, gerentes e proprietários de bibliotecas têm acesso a dados pessoais de membros e devem usá-los **somente** para as atividades da biblioteca, respeitando a LGPD. As ações feitas por funcionários ficam registradas.
+Funcionários, gerentes e proprietários da Biblioteca têm acesso a dados pessoais de membros e devem usá-los **somente** para as atividades da Biblioteca, respeitando a LGPD. As ações feitas pela equipe ficam registradas.
 
 ## 7. Disponibilidade
 
-Buscamos manter a Plataforma disponível, mas podem ocorrer interrupções para manutenção ou por motivos fora do nosso controle.
+A Biblioteca busca manter o sistema disponível, mas podem ocorrer interrupções para manutenção ou por motivos fora do seu controle.
 
 ## 8. Suspensão e encerramento
 
-Contas podem ser suspensas em caso de violação destes Termos. Você pode pedir o encerramento da sua conta a qualquer momento; alguns dados poderão ser guardados pelo tempo exigido em lei, conforme a Política de Privacidade.
+Contas podem ser suspensas em caso de violação destes Termos. Você pode excluir sua conta a qualquer momento; alguns dados poderão ser guardados pelo tempo exigido em lei, conforme a Política de Privacidade.
 
 ## 9. Alterações
 
-Quando estes Termos mudarem, mostraremos um resumo das mudanças no seu próximo acesso e pediremos que você concorde para continuar usando a Plataforma.
+Quando estes Termos mudarem, mostraremos um resumo das mudanças no seu próximo acesso e pediremos que você concorde para continuar usando o sistema.
 
 ## 10. Lei aplicável e foro
 
@@ -50,4 +49,4 @@ Estes Termos seguem as leis brasileiras, incluindo o Código de Defesa do Consum
 
 ## 11. Contato
 
-**[E-MAIL DE CONTATO]**
+**[E-MAIL DE CONTATO]** · **[TELEFONE]**

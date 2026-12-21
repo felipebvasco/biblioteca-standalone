@@ -40,13 +40,12 @@ export function BookDetailPage() {
   const { t } = useTranslation()
   const { user } = useAuth()
   const params = useParams()
-  const libraryId = Number(params.libraryId)
   const bookId = Number(params.bookId)
   const { data: book, error, reload } = useApiData(
-    () => catalogApi.book(libraryId, bookId),
-    `${libraryId}/${bookId}`,
+    () => catalogApi.book(bookId),
+    `${bookId}`,
   )
-  const isStaff = user?.staff_roles.some((s) => s.library_id === libraryId) ?? false
+  const isStaff = Boolean(user?.staff_role)
 
   if (error) return <Alert color="red">{t('catalog.notFound')}</Alert>
   if (!book) return <Loader />
@@ -77,7 +76,7 @@ export function BookDetailPage() {
 
   return (
     <Stack py="md">
-      <Anchor component={Link} to={`/libraries/${libraryId}/catalog`} size="sm">
+      <Anchor component={Link} to={'/catalog'} size="sm">
         <Group gap={4}>
           <ArrowLeftIcon size={16} />
           {t('catalog.back')}
@@ -91,8 +90,8 @@ export function BookDetailPage() {
             {isStaff && (
               <CoverActions
                 hasCover={Boolean(book.cover_url)}
-                upload={(file) => catalogApi.uploadCover(libraryId, book.id, file)}
-                remove={() => catalogApi.removeCover(libraryId, book.id)}
+                upload={(file) => catalogApi.uploadCover(book.id, file)}
+                remove={() => catalogApi.removeCover(book.id)}
                 onChange={reload}
               />
             )}
@@ -134,10 +133,9 @@ export function BookDetailPage() {
               </Text>
             )}
             <BorrowPanel
-              libraryId={libraryId}
-              request={() => loansApi.requestBook(libraryId, book.id)}
+              request={() => loansApi.requestBook(book.id)}
               myLoan={book.my_loan}
-              reserve={() => loansApi.reserveBook(libraryId, book.id)}
+              reserve={() => loansApi.reserveBook(book.id)}
               myReservation={book.my_reservation}
               available={book.copies_available}
               restricted={book.age_restricted}
@@ -147,7 +145,6 @@ export function BookDetailPage() {
             />
             {isStaff && (
               <QueueButton
-                libraryId={libraryId}
                 kind="book"
                 itemId={book.id}
                 length={book.queue_length ?? 0}
@@ -179,7 +176,7 @@ export function BookDetailPage() {
               </div>
             )}
 
-            {isStaff && <StaffBookActions book={book} libraryId={libraryId} onChange={reload} />}
+            {isStaff && <StaffBookActions book={book} onChange={reload} />}
           </Stack>
         </Grid.Col>
       </Grid>
@@ -188,9 +185,8 @@ export function BookDetailPage() {
         <Card>
           <CopiesSection
             cacheKey={`book-${book.id}`}
-            load={() => catalogApi.copies(libraryId, book.id)}
-            add={(data) => catalogApi.addCopies(libraryId, book.id, data)}
-            libraryId={libraryId}
+            load={() => catalogApi.copies(book.id)}
+            add={(data) => catalogApi.addCopies(book.id, data)}
             onChange={reload}
           />
         </Card>
@@ -201,7 +197,6 @@ export function BookDetailPage() {
 
 interface SectionProps {
   book: Book
-  libraryId: number
   onChange: () => void
 }
 
@@ -209,7 +204,7 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback
 }
 
-function StaffBookActions({ book, libraryId, onChange }: SectionProps) {
+function StaffBookActions({ book, onChange }: SectionProps) {
   const { t } = useTranslation()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -217,7 +212,7 @@ function StaffBookActions({ book, libraryId, onChange }: SectionProps) {
   async function toggleActive() {
     setBusy(true)
     try {
-      await catalogApi.updateBook(libraryId, book.id, { is_active: !book.is_active })
+      await catalogApi.updateBook(book.id, { is_active: !book.is_active })
       notifications.show({
         color: 'green',
         message: t(book.is_active ? 'catalog.deactivated' : 'catalog.reactivated'),
@@ -233,7 +228,7 @@ function StaffBookActions({ book, libraryId, onChange }: SectionProps) {
 
   return (
     <Group mt="sm">
-      <Button component={Link} to={`/library/${libraryId}/catalog/${book.id}/edit`}>
+      <Button component={Link} to={`/staff/catalog/${book.id}/edit`}>
         {t('catalog.edit')}
       </Button>
       {book.is_active ? (

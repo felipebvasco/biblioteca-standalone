@@ -104,7 +104,7 @@ def palette(color: str) -> dict:
 def logo_url(library: Library, *, absolute: bool = False) -> str | None:
     if not library.logo:
         return None
-    path = f"/api/libraries/{library.pk}/logo/?v={library.logo_version}"
+    path = f"/api/library/logo/?v={library.logo_version}"
     return app_link(path) if absolute else path
 
 

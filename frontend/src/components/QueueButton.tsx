@@ -10,7 +10,6 @@ import { useApiData } from '../hooks/useApiData'
 import { formatCpf } from '../utils/br'
 
 interface Props {
-  libraryId: number
   kind: 'book' | 'issue'
   itemId: number
   length: number
@@ -18,7 +17,7 @@ interface Props {
 }
 
 /** Staff: "Fila de espera (n)" on a book or issue page, opening its line. */
-export function QueueButton({ libraryId, kind, itemId, length, onChange }: Props) {
+export function QueueButton({ kind, itemId, length, onChange }: Props) {
   const { t } = useTranslation()
   const [opened, setOpened] = useState(false)
   if (length === 0) return null
@@ -35,7 +34,6 @@ export function QueueButton({ libraryId, kind, itemId, length, onChange }: Props
       </Button>
       {opened && (
         <QueueModal
-          libraryId={libraryId}
           kind={kind}
           itemId={itemId}
           onClose={() => setOpened(false)}
@@ -47,7 +45,6 @@ export function QueueButton({ libraryId, kind, itemId, length, onChange }: Props
 }
 
 interface ModalProps {
-  libraryId: number
   kind: 'book' | 'issue'
   itemId: number
   /** Shown in the title, e.g. on the Filas page. */
@@ -57,18 +54,18 @@ interface ModalProps {
 }
 
 /** Staff: the waiting line of a book or issue, in order, with who cannot take a copy now. */
-export function QueueModal({ libraryId, kind, itemId, title, onClose, onChange }: ModalProps) {
+export function QueueModal({ kind, itemId, title, onClose, onChange }: ModalProps) {
   const { t, i18n } = useTranslation()
   const phone = useMediaQuery('(max-width: 48em)')
   const { data: line, reload } = useApiData(
-    () => loansApi.queue(libraryId, kind, itemId),
+    () => loansApi.queue(kind, itemId),
     `${kind}/${itemId}`,
   )
   const language = i18n.resolvedLanguage ?? 'pt-BR'
 
   async function remove(reservationId: number, name: string) {
     try {
-      await loansApi.removeFromLine(libraryId, reservationId)
+      await loansApi.removeFromLine(reservationId)
       notifications.show({ color: 'green', message: t('line.removed', { name }) })
       reload()
       onChange()

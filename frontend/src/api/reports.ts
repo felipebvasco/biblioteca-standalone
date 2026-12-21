@@ -78,27 +78,26 @@ function periodParams(choice: PeriodChoice): URLSearchParams {
   return params
 }
 
-const lib = (libraryId: number) => `/libraries/${libraryId}`
+const lib = '/library'
 
 export const reportsApi = {
-  dashboard: (libraryId: number, choice: PeriodChoice) =>
-    api<Dashboard>(`${lib(libraryId)}/dashboard/?${periodParams(choice)}`),
+  dashboard: (choice: PeriodChoice) =>
+    api<Dashboard>(`${lib}/dashboard/?${periodParams(choice)}`),
   /** Member names: loaded once per visit, and logged as a personal-data view. */
-  overdue: (libraryId: number) => api<OverdueRow[]>(`${lib(libraryId)}/dashboard/overdue/`),
+  overdue: () => api<OverdueRow[]>(`${lib}/dashboard/overdue/`),
   /** Downloads go through a plain link (the session cookie authenticates it). */
-  dashboardExportUrl: (libraryId: number, choice: PeriodChoice, kind: 'pdf' | 'xlsx') => {
+  dashboardExportUrl: (choice: PeriodChoice, kind: 'pdf' | 'xlsx') => {
     const params = periodParams(choice)
     params.set('kind', kind)
-    return `/api${lib(libraryId)}/dashboard/export/?${params}`
+    return `/api${lib}/dashboard/export/?${params}`
   },
   loansExportUrl: (
-    libraryId: number,
     filters: { status: LoanFilter; q: string },
     kind: 'csv' | 'pdf',
   ) => {
     const params = new URLSearchParams({ kind })
     if (filters.status !== 'all') params.set('status', filters.status)
     if (filters.q) params.set('q', filters.q)
-    return `/api${lib(libraryId)}/loans/export/?${params}`
+    return `/api${lib}/loans/export/?${params}`
   },
 }

@@ -7,7 +7,7 @@ import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render
 
 const WORKER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'worker', pending_requests: 1 }],
+  staff_role: { role: 'worker' as const, pending_requests: 1, open_privacy_requests: 0 },
 }
 
 const REQUEST = {
@@ -36,18 +36,18 @@ function setup(extra: Record<string, unknown> = {}) {
   let decided = false
   const fetchMock = mockApi({
     'GET /api/auth/me/': { body: WORKER },
-    'GET /api/libraries/2/membership-requests/': () => ({ body: decided ? [] : [REQUEST] }),
-    'POST /api/libraries/2/membership-requests/9/approve/': () => {
+    'GET /api/library/membership-requests/': () => ({ body: decided ? [] : [REQUEST] }),
+    'POST /api/library/membership-requests/9/approve/': () => {
       decided = true
       return { status: 204 }
     },
-    'POST /api/libraries/2/membership-requests/9/reject/': () => {
+    'POST /api/library/membership-requests/9/reject/': () => {
       decided = true
       return { status: 204 }
     },
     ...extra,
   })
-  renderWithProviders(<App />, { route: '/library/2/approvals' })
+  renderWithProviders(<App />, { route: '/staff/approvals' })
   return fetchMock
 }
 
@@ -67,7 +67,7 @@ describe('ApprovalsPage', () => {
     await userEvent.click(confirm)
 
     expect(await screen.findByText('Lucas Souza agora é membro')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/libraries/2/membership-requests/9/approve/')).toEqual(
+    expect(requestBody(fetchMock, 'POST /api/library/membership-requests/9/approve/')).toEqual(
       { guardian_authorized: true },
     )
     expect(await screen.findByText('Nenhum pedido aguardando aprovação.')).toBeInTheDocument()
@@ -82,7 +82,7 @@ describe('ApprovalsPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Recusar' }))
 
     expect(await screen.findByText('Pedido de Lucas Souza recusado')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/libraries/2/membership-requests/9/reject/')).toEqual({
+    expect(requestBody(fetchMock, 'POST /api/library/membership-requests/9/reject/')).toEqual({
       reason: 'Responsável não veio',
     })
   })

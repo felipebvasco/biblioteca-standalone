@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useActiveContext } from '../auth/useActiveContext'
 import { useContextLabel } from './contextLabel'
 
-/** Header selector for "which library and role am I using now". Hidden with one option. */
+/** Header selector between the staff view and the member area. Hidden with one option. */
 export function ContextSwitcher() {
   const { t } = useTranslation()
   const { contexts, active, setActive } = useActiveContext()

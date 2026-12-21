@@ -219,53 +219,52 @@ export interface ConditionEntry {
   created_at: string
 }
 
-const lib = (libraryId: number) => `/libraries/${libraryId}`
+const lib = '/library'
 
 export const loansApi = {
   mine: (scope: 'current' | 'history' = 'current') =>
     api<Loan[]>(`/loans/${scope === 'history' ? '?scope=history' : ''}`),
-  requestBook: (libraryId: number, bookId: number) =>
-    api<Loan>(`${lib(libraryId)}/books/${bookId}/loan/`, 'POST'),
-  requestIssue: (libraryId: number, issueId: number) =>
-    api<Loan>(`${lib(libraryId)}/issues/${issueId}/loan/`, 'POST'),
+  requestBook: (bookId: number) =>
+    api<Loan>(`${lib}/books/${bookId}/loan/`, 'POST'),
+  requestIssue: (issueId: number) =>
+    api<Loan>(`${lib}/issues/${issueId}/loan/`, 'POST'),
   renew: (loanId: number) => api<Loan>(`/loans/${loanId}/renew/`, 'POST'),
   cancel: (loanId: number) => api<void>(`/loans/${loanId}/cancel/`, 'POST'),
   // Waiting lines
   myReservations: () => api<Reservation[]>('/reservations/'),
-  reserveBook: (libraryId: number, bookId: number) =>
-    api<Reservation>(`${lib(libraryId)}/books/${bookId}/reserve/`, 'POST'),
-  reserveIssue: (libraryId: number, issueId: number) =>
-    api<Reservation>(`${lib(libraryId)}/issues/${issueId}/reserve/`, 'POST'),
+  reserveBook: (bookId: number) =>
+    api<Reservation>(`${lib}/books/${bookId}/reserve/`, 'POST'),
+  reserveIssue: (issueId: number) =>
+    api<Reservation>(`${lib}/issues/${issueId}/reserve/`, 'POST'),
   leaveLine: (reservationId: number) => api<void>(`/reservations/${reservationId}/cancel/`, 'POST'),
-  queue: (libraryId: number, kind: 'book' | 'issue', itemId: number) =>
+  queue: (kind: 'book' | 'issue', itemId: number) =>
     api<StaffReservation[]>(
-      `${lib(libraryId)}/${kind === 'book' ? 'books' : 'issues'}/${itemId}/queue/`,
+      `${lib}/${kind === 'book' ? 'books' : 'issues'}/${itemId}/queue/`,
     ),
-  queues: (libraryId: number, q: string) =>
-    api<QueueSummary[]>(`${lib(libraryId)}/queues/${q ? `?q=${encodeURIComponent(q)}` : ''}`),
-  removeFromLine: (libraryId: number, reservationId: number) =>
-    api<void>(`${lib(libraryId)}/reservations/${reservationId}/remove/`, 'POST'),
-  settings: (libraryId: number) => api<LoanSettings>(`${lib(libraryId)}/loan-settings/`),
-  updateSettings: (libraryId: number, data: Partial<LoanSettings>) =>
-    api<LoanSettings>(`${lib(libraryId)}/loan-settings/`, 'PATCH', data),
-  profiles: (libraryId: number) => api<LoanProfile[]>(`${lib(libraryId)}/loan-profiles/`),
-  createProfile: (libraryId: number, data: LoanProfileInput) =>
-    api<LoanProfile>(`${lib(libraryId)}/loan-profiles/`, 'POST', data),
-  updateProfile: (libraryId: number, id: number, data: Partial<LoanProfileInput>) =>
-    api<LoanProfile>(`${lib(libraryId)}/loan-profiles/${id}/`, 'PATCH', data),
-  deleteProfile: (libraryId: number, id: number) =>
-    api<void>(`${lib(libraryId)}/loan-profiles/${id}/`, 'DELETE'),
+  queues: (q: string) =>
+    api<QueueSummary[]>(`${lib}/queues/${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  removeFromLine: (reservationId: number) =>
+    api<void>(`${lib}/reservations/${reservationId}/remove/`, 'POST'),
+  settings: () => api<LoanSettings>(`${lib}/loan-settings/`),
+  updateSettings: (data: Partial<LoanSettings>) =>
+    api<LoanSettings>(`${lib}/loan-settings/`, 'PATCH', data),
+  profiles: () => api<LoanProfile[]>(`${lib}/loan-profiles/`),
+  createProfile: (data: LoanProfileInput) =>
+    api<LoanProfile>(`${lib}/loan-profiles/`, 'POST', data),
+  updateProfile: (id: number, data: Partial<LoanProfileInput>) =>
+    api<LoanProfile>(`${lib}/loan-profiles/${id}/`, 'PATCH', data),
+  deleteProfile: (id: number) =>
+    api<void>(`${lib}/loan-profiles/${id}/`, 'DELETE'),
   // Circulation desk (staff)
-  libraryLoans: (libraryId: number, filters: { status: LoanFilter; q: string; page: number }) => {
+  libraryLoans: (filters: { status: LoanFilter; q: string; page: number }) => {
     const params = new URLSearchParams()
     if (filters.status !== 'all') params.set('status', filters.status)
     if (filters.q) params.set('q', filters.q)
     if (filters.page > 1) params.set('page', String(filters.page))
     const query = params.toString()
-    return api<LibraryLoansPage>(`${lib(libraryId)}/loans/${query ? `?${query}` : ''}`)
+    return api<LibraryLoansPage>(`${lib}/loans/${query ? `?${query}` : ''}`)
   },
   libraryMembers: (
-    libraryId: number,
     options: { filter: MemberFilter; q: string; period: number; sort: string; page: number },
   ) => {
     const params = new URLSearchParams()
@@ -275,27 +274,26 @@ export const loansApi = {
     if (options.sort !== 'name') params.set('sort', options.sort)
     if (options.page > 1) params.set('page', String(options.page))
     const query = params.toString()
-    return api<LibraryMembersPage>(`${lib(libraryId)}/members/${query ? `?${query}` : ''}`)
+    return api<LibraryMembersPage>(`${lib}/members/${query ? `?${query}` : ''}`)
   },
-  overview: (libraryId: number) =>
-    api<{ pickups: StaffLoan[]; overdue: StaffLoan[] }>(`${lib(libraryId)}/circulation/`),
-  findMembers: (libraryId: number, q: string) =>
+  overview: () =>
+    api<{ pickups: StaffLoan[]; overdue: StaffLoan[] }>(`${lib}/circulation/`),
+  findMembers: (q: string) =>
     api<{ id: number; full_name: string; cpf: string; card_match?: boolean }[]>(
-      `${lib(libraryId)}/circulation/members/?q=${encodeURIComponent(q)}`,
+      `${lib}/circulation/members/?q=${encodeURIComponent(q)}`,
     ),
-  member: (libraryId: number, userId: number) =>
-    api<MemberPanel>(`${lib(libraryId)}/circulation/members/${userId}/`),
-  findCopy: (libraryId: number, number: number) =>
-    api<CopyLookup>(`${lib(libraryId)}/circulation/copies/${number}/`),
-  pickup: (libraryId: number, loanId: number, data: { condition: CopyCondition; notes: string }) =>
-    api<StaffLoan>(`${lib(libraryId)}/loans/${loanId}/pickup/`, 'POST', data),
+  member: (userId: number) =>
+    api<MemberPanel>(`${lib}/circulation/members/${userId}/`),
+  findCopy: (number: number) =>
+    api<CopyLookup>(`${lib}/circulation/copies/${number}/`),
+  pickup: (loanId: number, data: { condition: CopyCondition; notes: string }) =>
+    api<StaffLoan>(`${lib}/loans/${loanId}/pickup/`, 'POST', data),
   giveBack: (
-    libraryId: number,
     loanId: number,
     data: { condition: CopyCondition; notes: string; charge?: number | null },
-  ) => api<StaffLoan>(`${lib(libraryId)}/loans/${loanId}/return/`, 'POST', data),
-  staffCancel: (libraryId: number, loanId: number) =>
-    api<StaffLoan>(`${lib(libraryId)}/loans/${loanId}/staff-cancel/`, 'POST'),
-  copyHistory: (libraryId: number, copyId: number) =>
-    api<ConditionEntry[]>(`${lib(libraryId)}/copies/${copyId}/history/`),
+  ) => api<StaffLoan>(`${lib}/loans/${loanId}/return/`, 'POST', data),
+  staffCancel: (loanId: number) =>
+    api<StaffLoan>(`${lib}/loans/${loanId}/staff-cancel/`, 'POST'),
+  copyHistory: (copyId: number) =>
+    api<ConditionEntry[]>(`${lib}/copies/${copyId}/history/`),
 }

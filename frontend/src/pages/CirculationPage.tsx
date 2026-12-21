@@ -15,12 +15,11 @@ import { useDebouncedValue } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
 
 import { formatRegistration } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { loansApi, type CopyLookup, type StaffLoan } from '../api/loans'
-import { useAuth } from '../auth/useAuth'
+import { useLibrary } from '../auth/useLibrary'
 import { LoanCheckModal as CheckModal, type Check } from '../components/LoanCheckModal'
 import { LoanRow, MemberPanel } from '../components/MemberPanel'
 import { BarcodeIcon, QrIcon, SearchIcon } from '../components/icons'
@@ -32,34 +31,33 @@ import { issueLabel } from '../utils/issues'
 /** The counter: hand over requested items, register returns, see what is late. */
 export function CirculationPage() {
   const { t } = useTranslation()
-  const { user } = useAuth()
-  const libraryId = Number(useParams().libraryId)
-  const libraryName = user?.staff_roles.find((s) => s.library_id === libraryId)?.library_name
+  const { library } = useLibrary()
+  const libraryName = library?.name
   const [version, setVersion] = useState(0)
   const [memberId, setMemberId] = useState<number | null>(null)
   const [copy, setCopy] = useState<CopyLookup | null>(null)
   const [check, setCheck] = useState<Check | null>(null)
 
   const { data: overview } = useApiData(
-    () => loansApi.overview(libraryId),
-    `${libraryId}/${version}`,
+    () => loansApi.overview(),
+    `${version}`,
     { refreshOnFocus: true },
   )
   const { data: panel } = useApiData(
-    () => (memberId ? loansApi.member(libraryId, memberId) : Promise.resolve(null)),
-    `${libraryId}/${memberId}/${version}`,
+    () => (memberId ? loansApi.member(memberId) : Promise.resolve(null)),
+    `${memberId}/${version}`,
   )
 
   async function refresh() {
     setVersion((v) => v + 1)
     if (copy) {
-      setCopy(await loansApi.findCopy(libraryId, copy.registration_number).catch(() => null))
+      setCopy(await loansApi.findCopy(copy.registration_number).catch(() => null))
     }
   }
 
   async function cancel(loan: StaffLoan) {
     try {
-      await loansApi.staffCancel(libraryId, loan.id)
+      await loansApi.staffCancel(loan.id)
       notifications.show({ color: 'green', message: t('circulation.cancelled') })
       void refresh()
     } catch (err) {
@@ -84,15 +82,14 @@ export function CirculationPage() {
       </div>
 
       <SimpleGrid cols={{ base: 1, md: 2 }}>
-        <MemberSearch libraryId={libraryId} onSelect={setMemberId} />
-        <CopySearch libraryId={libraryId} onFound={setCopy} />
+        <MemberSearch onSelect={setMemberId} />
+        <CopySearch onFound={setCopy} />
       </SimpleGrid>
 
       {memberId && panel === null && <Loader size="sm" />}
       {panel && (
         <Card>
           <MemberPanel
-            libraryId={libraryId}
             panel={panel}
             rowProps={rowProps}
             onChange={() => void refresh()}
@@ -161,7 +158,6 @@ export function CirculationPage() {
 
       {check && (
         <CheckModal
-          libraryId={libraryId}
           check={check}
           onClose={() => setCheck(null)}
           onDone={() => {
@@ -175,10 +171,8 @@ export function CirculationPage() {
 }
 
 function MemberSearch({
-  libraryId,
   onSelect,
 }: {
-  libraryId: number
   onSelect: (id: number) => void
 }) {
   const { t } = useTranslation()
@@ -186,8 +180,8 @@ function MemberSearch({
   const [scanning, setScanning] = useState(false)
   const [q] = useDebouncedValue(text.trim(), 300)
   const { data: results } = useApiData(
-    () => (q.length >= 2 ? loansApi.findMembers(libraryId, q) : Promise.resolve([])),
-    `${libraryId}/${q}`,
+    () => (q.length >= 2 ? loansApi.findMembers(q) : Promise.resolve([])),
+    `${q}`,
   )
   // A card number (typed, from a barcode reader or the camera) opens the member at once.
   function change(value: string) {
@@ -195,7 +189,7 @@ function MemberSearch({
     const digits = value.replace(/[\s-]/g, '')
     if (!/^\d{8}$/.test(digits)) return
     loansApi
-      .findMembers(libraryId, digits)
+      .findMembers(digits)
       .then((found) => {
         if (found.length === 1 && found[0].card_match) {
           onSelect(found[0].id)
@@ -258,10 +252,8 @@ function MemberSearch({
 }
 
 function CopySearch({
-  libraryId,
   onFound,
 }: {
-  libraryId: number
   onFound: (copy: CopyLookup) => void
 }) {
   const { t } = useTranslation()
@@ -274,7 +266,7 @@ function CopySearch({
     setBusy(true)
     setError(null)
     try {
-      onFound(await loansApi.findCopy(libraryId, Number(number)))
+      onFound(await loansApi.findCopy(Number(number)))
       setNumber('')
     } catch {
       setError(t('circulation.copyNotFound'))

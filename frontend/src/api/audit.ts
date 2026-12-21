@@ -1,20 +1,17 @@
 import type { Page } from './catalog'
 import { api } from './client'
 
-export type ActorRole = 'owner' | 'manager' | 'worker' | 'member' | 'platform_admin' | ''
+export type ActorRole = 'owner' | 'manager' | 'worker' | 'member' | ''
 
 export interface AuditRow {
   id: number
   /** São Paulo time, as recorded (ISO with offset). */
   created_at: string
-  /** null for automatic actions (scheduled jobs). */
-  /** id is null for a platform admin shown to a library (their identity is not shared). */
-  actor: { id: number | null; name: string; role: ActorRole } | null
+  /** null for automatic actions (scheduled jobs, command line). */
+  actor: { id: number; name: string; role: ActorRole } | null
   action: string
   action_label: string
   category: string
-  /** Platform view only: the library the event is about. */
-  library: string | null
   /** What the event is about ('' when that record no longer exists). */
   target: string
   summary: string
@@ -49,10 +46,8 @@ function query(filters: AuditFilters): string {
 }
 
 export const auditApi = {
-  library: (libraryId: number, filters: AuditFilters) =>
-    api<Page<AuditRow>>(`/libraries/${libraryId}/audit/${query(filters)}`),
-  libraryOptions: (libraryId: number) =>
-    api<{ categories: AuditCategory[] }>(`/libraries/${libraryId}/audit/options/`),
-  platform: (filters: AuditFilters) => api<Page<AuditRow>>(`/platform/audit/${query(filters)}`),
-  platformOptions: () => api<{ categories: AuditCategory[] }>('/platform/audit/options/'),
+  library: (filters: AuditFilters) =>
+    api<Page<AuditRow>>(`/library/audit/${query(filters)}`),
+  libraryOptions: () =>
+    api<{ categories: AuditCategory[] }>(`/library/audit/options/`),
 }

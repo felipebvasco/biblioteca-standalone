@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import App from '../App'
-import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render'
+import { mockApi, renderWithProviders, requestBody, staffUser } from '../test/render'
 
-const ADMIN = { ...MARIA, is_platform_admin: true }
+const OWNER = staffUser('owner')
 
 const TERMS_V1 = {
   id: 1,
@@ -21,17 +21,17 @@ const TERMS_V1 = {
   published_by_name: '',
 }
 
-describe('PlatformLegalPage', () => {
+describe('LegalDocumentsPage', () => {
   it('lists versions and publishes a new one starting from the current text', async () => {
     const fetchMock = mockApi({
-      'GET /api/auth/me/': { body: ADMIN },
-      'GET /api/platform/legal/': { body: [TERMS_V1] },
-      'POST /api/platform/legal/': {
+      'GET /api/auth/me/': { body: OWNER },
+      'GET /api/library/legal/': { body: [TERMS_V1] },
+      'POST /api/library/legal/': {
         status: 201,
         body: { ...TERMS_V1, id: 3, version: 2, changes_pt: 'Novo prazo' },
       },
     })
-    renderWithProviders(<App />, { route: '/platform/legal' })
+    renderWithProviders(<App />, { route: '/staff/legal' })
 
     expect(await screen.findByText('Primeira versão')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Publicar nova versão' }))
@@ -43,7 +43,7 @@ describe('PlatformLegalPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Publicar' }))
 
     expect(await screen.findByText('Versão 2 publicada')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/platform/legal/')).toEqual({
+    expect(requestBody(fetchMock, 'POST /api/library/legal/')).toEqual({
       kind: 'terms',
       title_pt: 'Termos de Uso',
       title_en: 'Terms of Use',
@@ -52,5 +52,13 @@ describe('PlatformLegalPage', () => {
       changes_pt: 'Novo prazo',
       changes_en: 'New period',
     })
+  })
+})
+
+describe('LegalDocumentsPage access', () => {
+  it('only owners open it', async () => {
+    mockApi({ 'GET /api/auth/me/': { body: staffUser('manager') } })
+    renderWithProviders(<App />, { route: '/staff/legal' })
+    expect(await screen.findByText('Página não encontrada')).toBeInTheDocument()
   })
 })

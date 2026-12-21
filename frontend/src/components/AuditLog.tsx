@@ -37,10 +37,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 interface Props {
   load: (filters: AuditFilters) => Promise<Page<AuditRow>>
   loadOptions: () => Promise<{ categories: AuditCategory[] }>
-  /** The cache key of what is shown (e.g. the library), so switching reloads. */
+  /** The cache key of what is shown, so a change reloads. */
   scope: string
-  /** Library view: filter by person and per-action menu. Platform view: library column. */
-  platform?: boolean
 }
 
 function ActorCell({ row }: { row: AuditRow }) {
@@ -60,7 +58,7 @@ function ActorCell({ row }: { row: AuditRow }) {
   return (
     <Stack gap={2} align="flex-start">
       <Text size="sm">{row.actor.name}</Text>
-      {row.actor.role && row.actor.id !== null && (
+      {row.actor.role && (
         <Badge variant="light" color={row.actor.role === 'member' ? 'pink' : 'lilac'} size="sm">
           {t(`audit.role.${row.actor.role}`)}
         </Badge>
@@ -70,10 +68,10 @@ function ActorCell({ row }: { row: AuditRow }) {
 }
 
 /**
- * The audit log: who did what and when, newest first, read-only. The same view serves a
- * library (owners and managers) and the platform admin (platform events only).
+ * The audit log: who did what and when, newest first, read-only. Owners also see the
+ * account and administration events; managers see the library's.
  */
-export function AuditLog({ load, loadOptions, scope, platform = false }: Props) {
+export function AuditLog({ load, loadOptions, scope }: Props) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'pt-BR'
   const [start, setStart] = useState('')
@@ -102,10 +100,10 @@ export function AuditLog({ load, loadOptions, scope, platform = false }: Props) 
     end: endDate,
     category,
     action,
-    person: platform ? '' : searched,
+    person: searched,
     page,
   }
-  const columns = platform ? 8 : 7
+  const columns = 7
   const key = JSON.stringify([scope, filters])
   const { data: result } = useApiData(
     () =>
@@ -171,33 +169,29 @@ export function AuditLog({ load, loadOptions, scope, platform = false }: Props) 
             clearable
             w={{ base: '100%', sm: 250 }}
           />
-          {!platform && (
-            <Select
-              label={t('audit.action')}
-              placeholder={category ? t('audit.allActionsInCategory') : t('audit.allActions')}
-              data={actions}
-              value={action || null}
-              onChange={(value) => change(setAction)(value ?? '')}
-              disabled={!category}
-              clearable
-              w={{ base: '100%', sm: 250 }}
-            />
-          )}
-          {!platform && (
-            <TextInput
-              label={t('audit.person')}
-              placeholder={t('audit.personPlaceholder')}
-              leftSection={<SearchIcon size={16} />}
-              value={person}
-              onChange={(event) => setPerson(event.currentTarget.value)}
-              description={
-                person.trim() && person.trim().length < SEARCH_MIN_LENGTH
-                  ? t('audit.personMin', { count: SEARCH_MIN_LENGTH })
-                  : undefined
-              }
-              style={{ flex: '1 1 220px' }}
-            />
-          )}
+          <Select
+            label={t('audit.action')}
+            placeholder={category ? t('audit.allActionsInCategory') : t('audit.allActions')}
+            data={actions}
+            value={action || null}
+            onChange={(value) => change(setAction)(value ?? '')}
+            disabled={!category}
+            clearable
+            w={{ base: '100%', sm: 250 }}
+          />
+          <TextInput
+            label={t('audit.person')}
+            placeholder={t('audit.personPlaceholder')}
+            leftSection={<SearchIcon size={16} />}
+            value={person}
+            onChange={(event) => setPerson(event.currentTarget.value)}
+            description={
+              person.trim() && person.trim().length < SEARCH_MIN_LENGTH
+                ? t('audit.personMin', { count: SEARCH_MIN_LENGTH })
+                : undefined
+            }
+            style={{ flex: '1 1 220px' }}
+          />
           <Button variant="default" onClick={clear} disabled={!filtered}>
             {t('audit.clear')}
           </Button>
@@ -233,7 +227,6 @@ export function AuditLog({ load, loadOptions, scope, platform = false }: Props) 
                       <Table.Th w={120}>{t('audit.colWhen')}</Table.Th>
                       <Table.Th>{t('audit.colWho')}</Table.Th>
                       <Table.Th>{t('audit.colAction')}</Table.Th>
-                      {platform && <Table.Th>{t('audit.colLibrary')}</Table.Th>}
                       <Table.Th>{t('audit.colAbout')}</Table.Th>
                       <Table.Th>{t('audit.colDetails')}</Table.Th>
                       <Table.Th w={130}>{t('audit.colIp')}</Table.Th>
@@ -267,16 +260,8 @@ export function AuditLog({ load, loadOptions, scope, platform = false }: Props) 
                                 {row.action_label}
                               </Text>
                             </Table.Td>
-                            {platform && (
-                              <Table.Td>
-                                <Text size="sm">{row.library || '—'}</Text>
-                              </Table.Td>
-                            )}
                             <Table.Td>
-                              {/* The library itself is already in its own column. */}
-                              <Text size="sm">
-                                {(platform && row.target === row.library ? '' : row.target) || '—'}
-                              </Text>
+                              <Text size="sm">{row.target || '—'}</Text>
                             </Table.Td>
                             <Table.Td>
                               <Text size="sm" c="dimmed" lineClamp={2}>

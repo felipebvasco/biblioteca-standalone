@@ -18,6 +18,17 @@ from .test_loans import client_for, give_back, pickup, request_book
 pytestmark = pytest.mark.django_db
 
 
+def delete_account(client):
+    """Ending the membership = deleting the account (with the password)."""
+    from apps.accounts.tests.factories import PASSWORD
+
+    return client.post(reverse("auth-delete-account"), {"password": PASSWORD}, format="json")
+
+
+def blocker_codes(response) -> set:
+    return {b["code"] for b in response.json().get("blockers", [])}
+
+
 @pytest.fixture
 def single(library):
     """A book with one copy, so the line forms quickly."""
@@ -33,7 +44,7 @@ def person(library, n, **extra):
 
 
 def reserve(user, library, book):
-    return client_for(user).post(reverse("book-reserve", args=[library.pk, book.pk]))
+    return client_for(user).post(reverse("book-reserve", args=[book.pk]))
 
 
 def borrow(staff, user, library, book) -> int:
@@ -60,10 +71,10 @@ def test_return_holds_the_copy_for_the_first_in_line(
     assert reserve(ana, library, single).json()["code"] == "already_in_line"
     assert [r["position"] for r in my_line(ana)] == [1]
     assert [r["position"] for r in my_line(bia)] == [2]
-    detail = client_for(bia).get(reverse("book-detail", args=[library.pk, single.pk])).json()
+    detail = client_for(bia).get(reverse("book-detail", args=[single.pk])).json()
     assert detail["my_reservation"]["position"] == 2
     assert "queue_length" not in detail  # members see only their own place
-    staff_view = staff.get(reverse("book-detail", args=[library.pk, single.pk])).json()
+    staff_view = staff.get(reverse("book-detail", args=[single.pk])).json()
     assert staff_view["queue_length"] == 2
 
     # Someone is waiting: no online renewal.
@@ -100,7 +111,7 @@ def test_who_cannot_borrow_is_skipped_but_keeps_their_place(library, worker, mem
 
     line = my_line(full)[0]
     assert line["position"] == 1 and line["blocked"]["code"] == "limit_reached"
-    queue = staff.get(reverse("book-queue", args=[library.pk, single.pk])).json()
+    queue = staff.get(reverse("book-queue", args=[single.pk])).json()
     assert [entry["member"]["id"] for entry in queue] == [full.id, ready.id]
 
     give_back(staff, library, loan_id)
@@ -144,18 +155,13 @@ def test_leaving_the_line_and_staff_removal(library, worker, member, single) -> 
     assert client_for(ana).post(reverse("reservation-cancel", args=[first])).status_code == 204
     assert my_line(bia)[0]["position"] == 1
     assert client_for(ana).post(reverse("reservation-cancel", args=[first])).status_code == 400
-    assert (
-        client_for(member)
-        .post(reverse("reservation-remove", args=[library.pk, second]))
-        .status_code
-        == 403
-    )
-    url = reverse("reservation-remove", args=[library.pk, second])
+    assert client_for(member).post(reverse("reservation-remove", args=[second])).status_code == 403
+    url = reverse("reservation-remove", args=[second])
     assert client_for(worker).post(url).status_code == 204
     assert Reservation.objects.get(pk=second).end_reason == "staff"
 
 
-def test_leaving_the_library_cancels_requests_and_lines(library, worker, member, single, book):
+def test_ending_the_membership_cancels_requests_and_lines(library, worker, member, single, book):
     staff = client_for(worker)
     borrow(staff, member, library, single)
     leaver, next_in_line = person(library, 2), person(library, 3)
@@ -165,8 +171,8 @@ def test_leaving_the_library_cancels_requests_and_lines(library, worker, member,
     borrow(staff, member, library, book)
     reserve(next_in_line, library, book)
 
-    response = client_for(leaver).post(reverse("library-leave", args=[library.pk]))
-    assert response.status_code == 204
+    response = delete_account(client_for(leaver))
+    assert response.status_code == 200
     assert not LibraryMember.objects.get(user=leaver, library=library).is_active
     assert Loan.objects.get(member=leaver).status == LoanStatus.CANCELLED
     assert Reservation.objects.get(member=leaver).end_reason == "left_library"
@@ -188,7 +194,7 @@ def test_expired_hold_and_new_copies_serve_the_line(library, worker, member, sin
 
     carla = person(library, 4)
     reserve(carla, library, single)
-    staff.post(reverse("book-copies", args=[library.pk, single.pk]), {"count": 1}, format="json")
+    staff.post(reverse("book-copies", args=[single.pk]), {"count": 1}, format="json")
     assert Loan.objects.filter(member=carla, status=LoanStatus.REQUESTED).exists()
 
 
@@ -200,9 +206,7 @@ def test_damaged_return_waits_for_repair(library, worker, member, single) -> Non
     give_back(staff, library, loan_id, condition="repair")
     assert not Loan.objects.filter(member=ana).exists()
     copy = Copy.objects.get(book=single)
-    staff.patch(
-        reverse("copy-detail", args=[library.pk, copy.pk]), {"condition": "good"}, format="json"
-    )
+    staff.patch(reverse("copy-detail", args=[copy.pk]), {"condition": "good"}, format="json")
     assert Loan.objects.filter(member=ana, status=LoanStatus.REQUESTED).exists()
 
 
@@ -211,19 +215,14 @@ def test_magazine_issue_line(library, worker, member) -> None:
     issue = Issue.objects.create(magazine=magazine, number="200", year=2026)
     catalog.add_copies(issue, 1)
     staff = client_for(worker)
-    loan_id = (
-        client_for(member).post(reverse("issue-loan", args=[library.pk, issue.pk])).json()["id"]
-    )
+    loan_id = client_for(member).post(reverse("issue-loan", args=[issue.pk])).json()["id"]
     pickup(staff, library, loan_id)
     ana = person(library, 2)
-    response = client_for(ana).post(reverse("issue-reserve", args=[library.pk, issue.pk]))
+    response = client_for(ana).post(reverse("issue-reserve", args=[issue.pk]))
     assert response.status_code == 201 and response.json()["item"]["kind"] == "issue"
-    detail = client_for(ana).get(reverse("magazine-detail", args=[library.pk, magazine.pk])).json()
+    detail = client_for(ana).get(reverse("magazine-detail", args=[magazine.pk])).json()
     assert detail["issues"][0]["my_reservation"]["position"] == 1
-    assert (
-        staff.get(reverse("issue-queue", args=[library.pk, issue.pk])).json()[0]["member"]["id"]
-        == ana.id
-    )
+    assert staff.get(reverse("issue-queue", args=[issue.pk])).json()[0]["member"]["id"] == ana.id
     give_back(staff, library, loan_id)
     assert Loan.objects.filter(member=ana, copy__issue=issue, status=LoanStatus.REQUESTED).exists()
 
@@ -234,14 +233,14 @@ def test_queues_page_lists_titles_with_people_waiting(library, worker, member, s
     magazine = Magazine.objects.create(library=library, title="Piauí", age_rating="L")
     issue = Issue.objects.create(magazine=magazine, number="200", year=2026)
     catalog.add_copies(issue, 1)
-    request = client_for(member).post(reverse("issue-loan", args=[library.pk, issue.pk]))
+    request = client_for(member).post(reverse("issue-loan", args=[issue.pk]))
     pickup(staff, library, request.json()["id"])
     ana, bia = person(library, 2), person(library, 3)
     reserve(ana, library, single)  # waits longest
-    client_for(bia).post(reverse("issue-reserve", args=[library.pk, issue.pk]))
+    client_for(bia).post(reverse("issue-reserve", args=[issue.pk]))
     reserve(bia, library, single)
 
-    url = reverse("library-queues", args=[library.pk])
+    url = reverse("library-queues")
     lines = staff.get(url).json()
     assert [(entry["item"]["kind"], entry["waiting"]) for entry in lines] == [
         ("book", 2),

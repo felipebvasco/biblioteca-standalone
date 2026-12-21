@@ -9,8 +9,14 @@ from apps.core.storage import private_storage
 validate_hex_color = RegexValidator(r"^#[0-9A-F]{6}$", _("Use a color like #2F5D8A."))
 
 
+class LibraryNotConfigured(Exception):
+    """The installation has no library yet: the setup has not been completed."""
+
+
 class Library(models.Model):
-    """An independent library (tenant). Its staff, members and data are isolated from others."""
+    """The library this installation serves. There is exactly one (a singleton): every other
+    record still points to it, so the rules carried over from the multi-tenant edition keep
+    working unchanged."""
 
     name = models.CharField(_("name"), max_length=150)
     cnpj = models.CharField(_("CNPJ"), max_length=14, unique=True, validators=[validate_cnpj])
@@ -40,18 +46,32 @@ class Library(models.Model):
     # Bumped at each logo change, so browsers and email clients fetch the new one.
     logo_version = models.PositiveIntegerField(default=0, editable=False)
 
-    # Soft delete: an inactive (suspended) library is hidden and its staff lose access.
-    is_active = models.BooleanField(_("active"), default=True)
+    # Always True and unique: the database itself refuses a second library.
+    singleton = models.BooleanField(default=True, editable=False, unique=True)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
 
     class Meta:
         verbose_name = _("library")
-        verbose_name_plural = _("libraries")
-        ordering = ["name"]
+        verbose_name_plural = _("library")
+        constraints = [
+            models.CheckConstraint(condition=models.Q(singleton=True), name="library_singleton"),
+        ]
 
     def __str__(self) -> str:
         return self.name
+
+    @classmethod
+    def get_solo(cls) -> "Library":
+        """The installation's library. Raises LibraryNotConfigured before the setup."""
+        library = cls.objects.first()
+        if library is None:
+            raise LibraryNotConfigured()
+        return library
+
+    @classmethod
+    def solo_or_none(cls) -> "Library | None":
+        return cls.objects.first()
 
     @property
     def brand_name(self) -> str:

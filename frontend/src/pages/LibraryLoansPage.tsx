@@ -16,13 +16,12 @@ import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
 
 import { formatRegistration } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { loansApi, type LoanFilter, type StaffLoan } from '../api/loans'
 import { reportsApi } from '../api/reports'
-import { useAuth } from '../auth/useAuth'
+import { useLibrary } from '../auth/useLibrary'
 import { DueCountdown } from '../components/DueCountdown'
 import { SearchIcon } from '../components/icons'
 import { LoanCheckModal, type Check } from '../components/LoanCheckModal'
@@ -37,9 +36,8 @@ const PAGE_SIZE = 50
 /** Everything out of the library right now, most urgent first, with filters (staff). */
 export function LibraryLoansPage() {
   const { t, i18n } = useTranslation()
-  const { user } = useAuth()
-  const libraryId = Number(useParams().libraryId)
-  const libraryName = user?.staff_roles.find((s) => s.library_id === libraryId)?.library_name
+  const { library } = useLibrary()
+  const libraryName = library?.name
   const [status, setStatus] = useState<LoanFilter>('all')
   const [search, setSearch] = useState('')
   const [q] = useDebouncedValue(search.trim(), 300)
@@ -48,14 +46,14 @@ export function LibraryLoansPage() {
   const language = i18n.resolvedLanguage ?? 'pt-BR'
 
   const { data, reload } = useApiData(
-    () => loansApi.libraryLoans(libraryId, { status, q, page }),
-    JSON.stringify([libraryId, status, q, page]),
+    () => loansApi.libraryLoans({ status, q, page }),
+    JSON.stringify([status, q, page]),
     { refreshOnFocus: true },
   )
 
   async function cancel(loan: StaffLoan) {
     try {
-      await loansApi.staffCancel(libraryId, loan.id)
+      await loansApi.staffCancel(loan.id)
       notifications.show({ color: 'green', message: t('circulation.cancelled') })
       reload()
     } catch (err) {
@@ -116,7 +114,7 @@ export function LibraryLoansPage() {
         <Group gap="xs">
           <Button
             component="a"
-            href={reportsApi.loansExportUrl(libraryId, { status, q }, 'csv')}
+            href={reportsApi.loansExportUrl({ status, q }, 'csv')}
             download
             variant="default"
           >
@@ -124,7 +122,7 @@ export function LibraryLoansPage() {
           </Button>
           <Button
             component="a"
-            href={reportsApi.loansExportUrl(libraryId, { status, q }, 'pdf')}
+            href={reportsApi.loansExportUrl({ status, q }, 'pdf')}
             download
             variant="default"
           >
@@ -293,7 +291,6 @@ export function LibraryLoansPage() {
 
       {check && (
         <LoanCheckModal
-          libraryId={libraryId}
           check={check}
           onClose={() => setCheck(null)}
           onDone={() => {

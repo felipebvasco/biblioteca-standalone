@@ -17,12 +17,12 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { useActiveContext } from '../auth/useActiveContext'
 import { useAuth } from '../auth/useAuth'
+import { useLibrary } from '../auth/useLibrary'
 import type { Branding } from '../api/branding'
 import { ContextSwitcher } from '../components/ContextSwitcher'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { BrandStyle, LibraryMark } from '../components/LibraryBrand'
 import { Logo } from '../components/Logo'
-import { PolicyPrompt } from '../components/PolicyPrompt'
 import { ThemeSwitch } from '../components/ThemeSwitch'
 import { activeItemFor, navItemsFor } from './navigation'
 
@@ -108,7 +108,7 @@ export function AppLayout() {
   const items = navItemsFor(active)
   const activeTo = activeItemFor(items, location.pathname)
   const handleLogout = useLogout()
-  const branding = active.kind === 'staff' || active.kind === 'member' ? active.branding : null
+  const branding = useLibrary().library?.branding ?? null
 
   return (
     <AppShell
@@ -178,7 +178,6 @@ export function AppLayout() {
           <div key={location.pathname} className="hub-page">
             <Outlet />
           </div>
-          <PolicyPrompt />
           <LegalLinks withHubName={hasOwnLook(branding)} />
         </Container>
       </AppShell.Main>
@@ -191,7 +190,7 @@ function LegalLinks({ withHubName = false }: { withHubName?: boolean }) {
   const { t } = useTranslation()
   return (
     <Group gap="md" justify="center" py="md">
-      {/* A library's logo replaces the Hub's in the header: the platform is still named here. */}
+      {/* The library's logo replaces the Hub's in the header: the software is still named here. */}
       {withHubName && (
         <Text size="xs" c="dimmed">
           {t('app.title')}
@@ -210,17 +209,20 @@ function LegalLinks({ withHubName = false }: { withHubName?: boolean }) {
 /** Layout for public pages (login, sign-up, email links); also wraps the consent screen. */
 export function PublicLayout({ children }: { children?: ReactNode }) {
   const location = useLocation()
+  // The library's look on every page, the login included (one library per installation).
+  const branding = useLibrary().library?.branding ?? null
   return (
     <AppShell header={{ height: 68 }} padding="md">
       <AppShell.Header>
-        <Header />
+        <BrandStyle branding={branding} />
+        <Header branding={branding} />
       </AppShell.Header>
       <AppShell.Main>
         <Container size="md">
           <div key={location.pathname} className="hub-page">
             {children ?? <Outlet />}
           </div>
-          <LegalLinks />
+          <LegalLinks withHubName={hasOwnLook(branding)} />
         </Container>
       </AppShell.Main>
     </AppShell>

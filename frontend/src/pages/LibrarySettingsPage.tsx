@@ -15,26 +15,24 @@ import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { loansApi, type LoanSettings } from '../api/loans'
-import { useAuth } from '../auth/useAuth'
+import { useLibrary } from '../auth/useLibrary'
 import { BrandingSection } from '../components/BrandingSection'
 import { LoanProfilesSection } from '../components/LoanProfilesSection'
 import { OpeningHoursSection } from '../components/OpeningHoursSection'
 import { useApiData } from '../hooks/useApiData'
 import { MONEY_INPUT } from '../utils/money'
 
-/** Each library's own loan rules, opening hours and look. Owners and managers. */
+/** The library's loan rules, opening hours and look. Owners and managers. */
 export function LibrarySettingsPage() {
   const { t } = useTranslation()
-  const { user } = useAuth()
-  const libraryId = Number(useParams().libraryId)
+  const { library } = useLibrary()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'branding' ? 'branding' : 'rules'
-  const role = user?.staff_roles.find((s) => s.library_id === libraryId)
-  const libraryName = role?.branding?.name ?? role?.library_name
+  const libraryName = library?.branding.name
   return (
     <Stack py="md">
       <div>
@@ -51,21 +49,21 @@ export function LibrarySettingsPage() {
           <Tabs.Tab value="branding">{t('settings.tabs.branding')}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="rules" pt="md">
-          <RulesTab libraryId={libraryId} />
+          <RulesTab />
         </Tabs.Panel>
         <Tabs.Panel value="branding" pt="md">
-          <BrandingSection libraryId={libraryId} />
+          <BrandingSection />
         </Tabs.Panel>
       </Tabs>
     </Stack>
   )
 }
 
-function RulesTab({ libraryId }: { libraryId: number }) {
-  const { data } = useApiData(() => loansApi.settings(libraryId), String(libraryId))
+function RulesTab() {
+  const { data } = useApiData(() => loansApi.settings(), 'rules')
   if (!data) return <Loader />
   const initial = { ...data, default_replacement_value: Number(data.default_replacement_value) }
-  return <SettingsForm key={libraryId} libraryId={libraryId} initial={initial} />
+  return <SettingsForm initial={initial} />
 }
 
 type RuleField = Exclude<keyof LoanSettings, 'default_replacement_value' | 'fine_days'>
@@ -79,7 +77,7 @@ const FIELDS: { name: RuleField; min: number; max: number }[] = [
   { name: 'max_reservations', min: 0, max: 10 },
 ]
 
-function SettingsForm({ libraryId, initial }: { libraryId: number; initial: LoanSettings }) {
+function SettingsForm({ initial }: { initial: LoanSettings }) {
   const { t } = useTranslation()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -104,7 +102,7 @@ function SettingsForm({ libraryId, initial }: { libraryId: number; initial: Loan
     setSaving(true)
     setError(null)
     try {
-      const saved = await loansApi.updateSettings(libraryId, values)
+      const saved = await loansApi.updateSettings(values)
       const next = { ...saved, default_replacement_value: Number(saved.default_replacement_value) }
       form.setInitialValues(next)
       form.setValues(next)
@@ -178,8 +176,8 @@ function SettingsForm({ libraryId, initial }: { libraryId: number; initial: Loan
           </Stack>
         </Card>
       </form>
-      <OpeningHoursSection libraryId={libraryId} />
-      <LoanProfilesSection libraryId={libraryId} general={form.getInitialValues()} />
+      <OpeningHoursSection />
+      <LoanProfilesSection general={form.getInitialValues()} />
     </Stack>
   )
 }

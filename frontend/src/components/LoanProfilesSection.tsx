@@ -41,11 +41,11 @@ const EMPTY: LoanProfileInput = {
 }
 
 /** Named rules (Lançamento, Obra rara...) that books and magazine titles can use. */
-export function LoanProfilesSection({ libraryId, general }: { libraryId: number; general: General }) {
+export function LoanProfilesSection({ general }: { general: General }) {
   const { t } = useTranslation()
   const { data: profiles, reload } = useApiData(
-    () => loansApi.profiles(libraryId),
-    `profiles-${libraryId}`,
+    () => loansApi.profiles(),
+    `profiles`,
   )
   // The profile being edited: an id, 'new', or none.
   const [selected, setSelected] = useState<number | 'new' | null>(null)
@@ -106,7 +106,6 @@ export function LoanProfilesSection({ libraryId, general }: { libraryId: number;
           <Grid.Col span={{ base: 12, md: 7 }}>
             <ProfileEditor
               key={selected}
-              libraryId={libraryId}
               general={general}
               profile={current}
               onSaved={(saved) => {
@@ -123,13 +122,11 @@ export function LoanProfilesSection({ libraryId, general }: { libraryId: number;
 }
 
 function ProfileEditor({
-  libraryId,
   general,
   profile,
   onSaved,
   onClose,
 }: {
-  libraryId: number
   general: General
   profile: LoanProfile | null
   onSaved: (profile: LoanProfile | null) => void
@@ -158,8 +155,8 @@ function ProfileEditor({
     setErrors({})
     try {
       const saved = profile
-        ? await loansApi.updateProfile(libraryId, profile.id, values)
-        : await loansApi.createProfile(libraryId, values)
+        ? await loansApi.updateProfile(profile.id, values)
+        : await loansApi.createProfile(values)
       notifications.show({ color: 'green', message: t('rules.saved', { name: saved.name }) })
       onSaved(saved)
     } catch (err) {
@@ -180,7 +177,7 @@ function ProfileEditor({
     if (!profile) return
     setBusy(true)
     try {
-      await loansApi.deleteProfile(libraryId, profile.id)
+      await loansApi.deleteProfile(profile.id)
       notifications.show({ color: 'green', message: t('rules.deleted', { name: profile.name }) })
       onSaved(null)
     } catch (err) {

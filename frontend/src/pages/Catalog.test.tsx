@@ -3,17 +3,17 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import App from '../App'
-import { MARIA, mockApi, privacyInfo, renderWithProviders, requestBody } from '../test/render'
+import { MARIA, mockApi, renderWithProviders, requestBody, staffUser } from '../test/render'
 
 const WORKER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'worker', pending_requests: 0 }],
+  staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
 const MINOR = {
   ...MARIA,
   birth_date: '2010-03-15',
   is_minor: true,
-  memberships: [{ library_id: 2, library_name: 'Central' }],
+  membership: { status: 'member' as const, rejection_reason: null },
 }
 
 const GENRES = [
@@ -50,125 +50,100 @@ function page(results: unknown[], isStaff = false) {
 }
 
 describe('catalog', () => {
-  it('members of two libraries switch library or see all, one block per library', async () => {
-    const user = userEvent.setup()
-    const both = {
-      ...MARIA,
-      memberships: [
-        { library_id: 2, library_name: 'Biblioteca Central' },
-        { library_id: 4, library_name: 'Biblioteca do Bairro' },
-      ],
-    }
-    const rule = { local_only: false, loan_days: null, renewals_allowed: null }
-    const central = page([{ ...BOOK, loan_rule: rule }])
-    const bairro = {
-      body: {
-        ...page([]).body,
-        count: 1,
-        results: [{ ...BOOK, id: 30, title: 'Vidas Secas', loan_rule: rule }],
-        library: { id: 4, name: 'Biblioteca do Bairro', is_staff: false },
-      },
-    }
-    mockApi({
-      'GET /api/auth/me/': { body: both },
-      'GET /api/libraries/2/books/': central,
-      'GET /api/libraries/4/books/': bairro,
-      'GET /api/libraries/2/genres/': { body: GENRES },
-      'GET /api/libraries/4/genres/': { body: GENRES },
-      'GET /api/blocks/': { body: [] },
-    })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog' })
-    expect(await screen.findByRole('link', { name: /O Cemitério/ })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Vidas Secas/ })).not.toBeInTheDocument()
-
-    await user.click(await screen.findByRole('button', { name: /^Todas/ }))
-    const other = await screen.findByRole('region', { name: 'Biblioteca do Bairro' })
-    expect(within(other).getByRole('link', { name: /Vidas Secas/ })).toHaveAttribute(
-      'href',
-      '/libraries/4/catalog/30',
-    )
-    expect(screen.getByRole('region', { name: 'Biblioteca Central' })).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: /^Biblioteca do Bairro/ }))
-    expect(await screen.findByRole('link', { name: /Vidas Secas/ })).toBeInTheDocument()
-    expect(screen.queryByRole('region')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Biblioteca do Bairro/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-  })
-
   it('lists books with availability and lets staff register new ones', async () => {
     mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/books/': page([BOOK], true),
-      'GET /api/libraries/2/genres/': { body: GENRES },
+      'GET /api/library/books/': page([BOOK], true),
+      'GET /api/library/genres/': { body: GENRES },
     })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog' })
+    renderWithProviders(<App />, { route: '/catalog' })
     const card = await screen.findByRole('link', { name: /O Cemitério/ })
     expect(within(card).getByText('1 de 2 disponíveis')).toBeInTheDocument()
     expect(screen.getByText('Biblioteca Central')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Cadastrar livro' })).toHaveAttribute(
       'href',
-      '/library/2/catalog/new',
+      '/staff/catalog/new',
     )
   })
 
   it('marks books above a minor’s age and hides staff tools', async () => {
     mockApi({
       'GET /api/auth/me/': { body: MINOR },
-      'GET /api/libraries/2/books/': page([{ ...BOOK, age_restricted: true }]),
-      'GET /api/libraries/2/genres/': { body: GENRES },
+      'GET /api/library/books/': page([{ ...BOOK, age_restricted: true }]),
+      'GET /api/library/genres/': { body: GENRES },
     })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog' })
+    renderWithProviders(<App />, { route: '/catalog' })
     expect(await screen.findByText('Não disponível para a sua idade')).toBeInTheDocument()
     expect(screen.queryByText('1 de 2 disponíveis')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Cadastrar livro' })).not.toBeInTheDocument()
   })
 
-  it('visitors see a banner to become members; minors send a request', async () => {
+  it('a minor whose request was refused sees why and can ask again', async () => {
     const user = userEvent.setup()
     let requested = false
-    const status = {
-      id: 2,
-      name: 'Biblioteca Central',
-      city: 'São Paulo',
-      state: 'SP',
-      is_member: false,
-      request_status: null as string | null,
-      rejection_reason: null,
-    }
-    mockApi({
-      'GET /api/auth/me/': { body: { ...MINOR, memberships: [] } },
-      'GET /api/libraries/2/books/': page([BOOK]),
-      'GET /api/libraries/2/genres/': { body: GENRES },
-      'GET /api/libraries/2/membership/': () => ({
-        body: { ...status, request_status: requested ? 'pending' : null },
+    const fetchMock = mockApi({
+      'GET /api/auth/me/': () => ({
+        body: {
+          ...MINOR,
+          membership: requested
+            ? { status: 'pending', rejection_reason: null }
+            : { status: 'rejected', rejection_reason: 'Responsável não compareceu.' },
+        },
       }),
-      'GET /api/libraries/2/privacy/': privacyInfo(2),
-      'POST /api/libraries/2/join/': () => {
+      'GET /api/library/books/': page([BOOK]),
+      'GET /api/library/genres/': { body: GENRES },
+      'POST /api/library/membership/': () => {
         requested = true
         return { status: 202, body: { status: 'pending', detail: 'Pedido enviado.' } }
       },
     })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog' })
+    renderWithProviders(<App />, { route: '/catalog' })
     expect(await screen.findByText('Você não é membro de Biblioteca Central')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Pedir para entrar' }))
+    expect(screen.getByText('Pedido recusado: Responsável não compareceu.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Pedir novamente' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/vá até lá com seu responsável legal/)).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Pedir para entrar' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Pedir novamente' }))
     expect(await screen.findByText('Pedido enviado.')).toBeInTheDocument()
     expect(await screen.findByText('Aguardando aprovação')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Pedir para entrar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pedir novamente' })).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/library/membership/', expect.anything())
+  })
+
+  it('staff who are not members can become members at once', async () => {
+    const user = userEvent.setup()
+    let member = false
+    mockApi({
+      'GET /api/auth/me/': () => ({
+        body: staffUser('worker', { member }),
+      }),
+      'GET /api/library/books/': page([BOOK], true),
+      'GET /api/library/genres/': { body: GENRES },
+      'POST /api/library/membership/': () => {
+        member = true
+        return { status: 204 }
+      },
+    })
+    renderWithProviders(<App />, { route: '/catalog' })
+    await user.click(await screen.findByRole('button', { name: 'Tornar-se membro' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText('Você poderá pedir empréstimos logo em seguida.'),
+    ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Tornar-se membro' }))
+    expect(
+      await screen.findByText('Você agora é membro de Biblioteca Central.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Você não é membro/)).not.toBeInTheDocument()
   })
 
   it('members and staff see no banner', async () => {
     mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/books/': page([BOOK], true),
-      'GET /api/libraries/2/genres/': { body: GENRES },
+      'GET /api/library/books/': page([BOOK], true),
+      'GET /api/library/genres/': { body: GENRES },
     })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog' })
+    renderWithProviders(<App />, { route: '/catalog' })
     await screen.findByRole('link', { name: /O Cemitério/ })
     expect(screen.queryByText(/Você não é membro/)).not.toBeInTheDocument()
   })
@@ -177,8 +152,8 @@ describe('catalog', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/genres/': { body: GENRES },
-      'GET /api/libraries/2/catalog/isbn/8581050395/': {
+      'GET /api/library/genres/': { body: GENRES },
+      'GET /api/library/catalog/isbn/8581050395/': {
         body: {
           isbn: '9788581050393',
           found: true,
@@ -198,8 +173,8 @@ describe('catalog', () => {
           age_rating_hint: '18',
         },
       },
-      'POST /api/libraries/2/books/': { status: 201, body: { ...BOOK, id: 9 } },
-      'GET /api/libraries/2/books/9/': {
+      'POST /api/library/books/': { status: 201, body: { ...BOOK, id: 9 } },
+      'GET /api/library/books/9/': {
         body: {
           ...BOOK,
           id: 9,
@@ -215,9 +190,9 @@ describe('catalog', () => {
           default_replacement_value: '50.00',
         },
       },
-      'GET /api/libraries/2/books/9/copies/': { body: [] },
+      'GET /api/library/books/9/copies/': { body: [] },
     })
-    renderWithProviders(<App />, { route: '/library/2/catalog/new' })
+    renderWithProviders(<App />, { route: '/staff/catalog/new' })
 
     await user.type(await screen.findByRole('textbox', { name: 'ISBN' }), '8581050395')
     await user.click(screen.getByRole('button', { name: 'Buscar' }))
@@ -236,7 +211,7 @@ describe('catalog', () => {
     expect(await screen.findByRole('heading', { name: 'O Cemitério' })).toBeInTheDocument()
     // No value of its own: the library's default, marked as such.
     expect(screen.getByText(/R\$\s50,00 \(padrão da biblioteca\)/)).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/libraries/2/books/')).toMatchObject({
+    expect(requestBody(fetchMock, 'POST /api/library/books/')).toMatchObject({
       isbn: '9788581050393',
       title: 'O Cemitério',
       age_rating: '18',

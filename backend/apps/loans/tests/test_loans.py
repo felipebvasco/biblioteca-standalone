@@ -10,11 +10,22 @@ from apps.audit.models import Action, AuditEvent
 from apps.catalog import services as catalog
 from apps.catalog.models import Book, ConditionSource, Copy, CopyConditionLog, Issue, Magazine
 from apps.libraries.models import StaffRole
-from apps.libraries.tests.factories import give_role, make_library, make_member, make_person
+from apps.libraries.tests.factories import give_role, make_member, make_person
 from apps.loans.dates import add_days
 from apps.loans.models import Loan, LoanSettings, LoanStatus
 
 pytestmark = pytest.mark.django_db
+
+
+def delete_account(client):
+    """Ending the membership = deleting the account (with the password)."""
+    from apps.accounts.tests.factories import PASSWORD
+
+    return client.post(reverse("auth-delete-account"), {"password": PASSWORD}, format="json")
+
+
+def blocker_codes(response) -> set:
+    return {b["code"] for b in response.json().get("blockers", [])}
 
 
 def client_for(user) -> APIClient:
@@ -24,21 +35,21 @@ def client_for(user) -> APIClient:
 
 
 def request_book(client, library, book):
-    return client.post(reverse("book-loan", args=[library.pk, book.pk]))
+    return client.post(reverse("book-loan", args=[book.pk]))
 
 
 def pickup(client, library, loan_id, condition="good"):
-    url = reverse("loan-pickup", args=[library.pk, loan_id])
+    url = reverse("loan-pickup", args=[loan_id])
     return client.post(url, {"condition": condition}, format="json")
 
 
 def give_back(client, library, loan_id, condition="good"):
-    url = reverse("loan-return", args=[library.pk, loan_id])
+    url = reverse("loan-return", args=[loan_id])
     return client.post(url, {"condition": condition}, format="json")
 
 
 def available(client, library, book) -> int:
-    return client.get(reverse("book-detail", args=[library.pk, book.pk])).json()["copies_available"]
+    return client.get(reverse("book-detail", args=[book.pk])).json()["copies_available"]
 
 
 def test_full_loan_cycle(library, worker, member, book) -> None:
@@ -50,7 +61,7 @@ def test_full_loan_cycle(library, worker, member, book) -> None:
     assert loan["registration_number"] == 1
     assert loan["hold_until"] == str(add_days(timezone.localdate(), 1, library))
     assert available(me, library, book) == 1
-    detail = me.get(reverse("book-detail", args=[library.pk, book.pk])).json()
+    detail = me.get(reverse("book-detail", args=[book.pk])).json()
     assert detail["my_loan"]["status"] == "requested"
 
     picked = pickup(staff, library, loan["id"])
@@ -153,18 +164,15 @@ def test_cancel_by_member_and_staff(library, worker, member, book) -> None:
     first = request_book(me, library, book).json()["id"]
     assert me.post(reverse("loan-cancel", args=[first])).status_code == 204
     second = request_book(me, library, book).json()["id"]
-    url = reverse("loan-staff-cancel", args=[library.pk, second])
+    url = reverse("loan-staff-cancel", args=[second])
     assert client_for(worker).post(url).status_code == 200
     assert set(Loan.objects.values_list("status", flat=True)) == {LoanStatus.CANCELLED}
 
 
-def test_staff_only_and_scoped(library, worker, member, book) -> None:
+def test_staff_only(library, worker, member, book) -> None:
     loan_id = request_book(client_for(member), library, book).json()["id"]
     assert pickup(client_for(member), library, loan_id).status_code == 403
-    other = make_library(name="Outra", cnpj="11444777000161")
-    outsider = make_person(2)
-    give_role(outsider, other, StaffRole.OWNER)
-    assert pickup(client_for(outsider), other, loan_id).status_code == 404
+    assert pickup(client_for(make_person(2)), library, loan_id).status_code == 403
 
 
 def test_issue_loan(library, worker, member) -> None:
@@ -172,7 +180,7 @@ def test_issue_loan(library, worker, member) -> None:
     issue = Issue.objects.create(magazine=magazine, number="482", year=2026)
     catalog.add_copies(issue, 1)
     me = client_for(member)
-    response = me.post(reverse("issue-loan", args=[library.pk, issue.pk]))
+    response = me.post(reverse("issue-loan", args=[issue.pk]))
     assert response.status_code == 201
     assert response.json()["item"] == {
         "kind": "issue",
@@ -182,13 +190,13 @@ def test_issue_loan(library, worker, member) -> None:
         "detail": "482",
         "cover_url": "",
     }
-    detail = me.get(reverse("magazine-detail", args=[library.pk, magazine.pk])).json()
+    detail = me.get(reverse("magazine-detail", args=[magazine.pk])).json()
     assert detail["issues"][0]["my_loan"]["status"] == "requested"
     assert detail["copies_available"] == 0
 
 
 def test_settings_permissions(library, worker) -> None:
-    url = reverse("loan-settings", args=[library.pk])
+    url = reverse("loan-settings")
     assert client_for(worker).get(url).json() == {
         "loan_days": 7,
         "renewals_allowed": 1,
@@ -207,13 +215,14 @@ def test_settings_permissions(library, worker) -> None:
     assert LoanSettings.objects.get(library=library).loan_days == 14
 
 
-def test_cannot_leave_or_deactivate_copy_with_open_loan(library, worker, member, book) -> None:
+def test_cannot_end_membership_or_deactivate_copy_with_open_loan(
+    library, worker, member, book
+) -> None:
     loan_id = request_book(client_for(member), library, book).json()["id"]
     pickup(client_for(worker), library, loan_id)
-    leave = client_for(member).post(reverse("library-leave", args=[library.pk]))
-    assert leave.json()["code"] == "open_loans"
+    assert blocker_codes(delete_account(client_for(member))) == {"open_loan"}
     copy = Copy.objects.get(registration_number=1)
-    url = reverse("copy-detail", args=[library.pk, copy.pk])
+    url = reverse("copy-detail", args=[copy.pk])
     response = client_for(worker).patch(url, {"is_active": False}, format="json")
     assert response.json()["code"] == "copy_on_loan"
 
@@ -221,10 +230,10 @@ def test_cannot_leave_or_deactivate_copy_with_open_loan(library, worker, member,
 def test_manual_condition_change_is_in_history(library, worker, book) -> None:
     copy = Copy.objects.get(registration_number=2)
     client = client_for(worker)
-    url = reverse("copy-detail", args=[library.pk, copy.pk])
+    url = reverse("copy-detail", args=[copy.pk])
     client.patch(url, {"condition": "repair"}, format="json")
     client.patch(url, {"notes": "capa solta"}, format="json")  # no condition change: no entry
-    history = client.get(reverse("copy-history", args=[library.pk, copy.pk])).json()
+    history = client.get(reverse("copy-history", args=[copy.pk])).json()
     assert [(h["source"], h["previous"], h["condition"]) for h in history] == [
         ("manual", "good", "repair"),
         ("registered", "", "good"),
@@ -236,23 +245,23 @@ def test_manual_condition_change_is_in_history(library, worker, book) -> None:
 def test_circulation_desk(library, worker, member, book) -> None:
     loan_id = request_book(client_for(member), library, book).json()["id"]
     staff = client_for(worker)
-    overview = staff.get(reverse("circulation", args=[library.pk])).json()
+    overview = staff.get(reverse("circulation")).json()
     assert [p["id"] for p in overview["pickups"]] == [loan_id]
     assert overview["pickups"][0]["member"]["full_name"] == member.full_name
 
-    found = staff.get(reverse("circulation-members", args=[library.pk]), {"q": "pessoa teste 1"})
+    found = staff.get(reverse("circulation-members"), {"q": "pessoa teste 1"})
     assert [m["id"] for m in found.json()] == [member.pk]
-    by_cpf = staff.get(reverse("circulation-members", args=[library.pk]), {"q": member.cpf[:5]})
+    by_cpf = staff.get(reverse("circulation-members"), {"q": member.cpf[:5]})
     assert [m["id"] for m in by_cpf.json()] == [member.pk]
 
-    panel = staff.get(reverse("circulation-member", args=[library.pk, member.pk])).json()
+    panel = staff.get(reverse("circulation-member", args=[member.pk])).json()
     assert [entry["id"] for entry in panel["loans"]] == [loan_id]
     assert panel["max_active"] == 5
     assert AuditEvent.objects.filter(action=Action.PERSONAL_DATA_VIEWED).exists()
 
-    copy = staff.get(reverse("circulation-copy", args=[library.pk, 1])).json()
+    copy = staff.get(reverse("circulation-copy", args=[1])).json()
     assert copy["loan"]["id"] == loan_id
-    assert staff.get(reverse("circulation-copy", args=[library.pk, 99])).status_code == 404
+    assert staff.get(reverse("circulation-copy", args=[99])).status_code == 404
 
 
 def test_library_loans_list(library, worker, member, book) -> None:
@@ -271,7 +280,7 @@ def test_library_loans_list(library, worker, member, book) -> None:
     Loan.objects.filter(pk=soon).update(due_date=today + timedelta(days=1))
     Loan.objects.filter(pk=waiting).update(hold_until=today + timedelta(days=5))
 
-    url = reverse("library-loans", args=[library.pk])
+    url = reverse("library-loans")
     body = staff.get(url).json()
     assert body["counts"] == {"all": 3, "active": 2, "requested": 1, "soon": 1, "overdue": 1}
     # Most urgent first: by due date (loans) or pickup deadline (requests).

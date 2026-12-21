@@ -1,7 +1,6 @@
 """A library's look: owners and managers edit it; anyone may fetch its logo."""
 
 from django.http import FileResponse, HttpResponse
-from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
 from rest_framework import status
 from rest_framework.parsers import MultiPartParser
@@ -30,10 +29,10 @@ class Branding(LibraryScopedMixin, APIView):
     permission_classes = [IsAuthenticated, HasLibraryRole]
     allowed_roles = MANAGEMENT_ROLES
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         return Response(_data(self.get_library()))
 
-    def put(self, request: Request, library_id: int) -> Response:
+    def put(self, request: Request) -> Response:
         serializer = BrandingSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         library = branding.save_branding(
@@ -47,7 +46,7 @@ class BrandingLogo(LibraryScopedMixin, APIView):
     allowed_roles = MANAGEMENT_ROLES
     parser_classes = [MultiPartParser]
 
-    def post(self, request: Request, library_id: int) -> Response:
+    def post(self, request: Request) -> Response:
         upload = request.FILES.get("logo")
         if upload is None:
             return rule_error(RuleViolation("logo_required", _("Choose an image."), "logo"))
@@ -59,9 +58,9 @@ class BrandingLogo(LibraryScopedMixin, APIView):
             return rule_error(exc)
         return Response(_data(library))
 
-    def delete(self, request: Request, library_id: int) -> Response:
+    def delete(self, request: Request) -> Response:
         branding.remove_logo(self.get_library(), request.user, request._request)
-        library = Library.objects.get(pk=library_id)
+        library = Library.get_solo()
         return Response(_data(library))
 
 
@@ -71,8 +70,10 @@ class LibraryLogo(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
-    def get(self, request: Request, library_id: int) -> HttpResponse:
-        library = get_object_or_404(Library, pk=library_id, is_active=True)
+    def get(self, request: Request) -> HttpResponse:
+        library = Library.solo_or_none()
+        if library is None:
+            return HttpResponse(status=status.HTTP_404_NOT_FOUND)
         if not library.logo:
             return HttpResponse(status=status.HTTP_404_NOT_FOUND)
         response = FileResponse(library.logo.open("rb"), content_type="image/png")

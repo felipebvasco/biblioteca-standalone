@@ -27,12 +27,11 @@ interface CopiesSectionProps {
   cacheKey: string
   load: () => Promise<Copy[]>
   add: (data: { count: number; acquisition: Acquisition; acquired_on: string | null }) => Promise<Copy[]>
-  libraryId: number
   onChange: () => void
 }
 
 /** Copies of a book or a magazine issue: condition, active, and adding more (staff). */
-export function CopiesSection({ cacheKey, load, add: addCopies, libraryId, onChange }: CopiesSectionProps) {
+export function CopiesSection({ cacheKey, load, add: addCopies, onChange }: CopiesSectionProps) {
   const { t } = useTranslation()
   const { data: copies, reload } = useApiData(load, cacheKey)
   const [historyOf, setHistoryOf] = useState<Copy | null>(null)
@@ -72,7 +71,7 @@ export function CopiesSection({ cacheKey, load, add: addCopies, libraryId, onCha
 
   async function update(copy: Copy, data: Partial<Pick<Copy, 'condition' | 'is_active'>>) {
     try {
-      await catalogApi.updateCopy(libraryId, copy.id, data)
+      await catalogApi.updateCopy(copy.id, data)
       refresh()
     } catch (err) {
       notifications.show({ color: 'red', message: errorMessage(err, t('errors.unexpected')) })
@@ -186,7 +185,7 @@ export function CopiesSection({ cacheKey, load, add: addCopies, libraryId, onCha
           {t('catalog.registrationHint')}
         </Text>
         {historyOf && (
-          <CopyHistoryModal libraryId={libraryId} copy={historyOf} onClose={() => setHistoryOf(null)} />
+          <CopyHistoryModal copy={historyOf} onClose={() => setHistoryOf(null)} />
         )}
       </Stack>
   )

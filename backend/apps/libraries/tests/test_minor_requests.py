@@ -12,7 +12,7 @@ from apps.accounts.models import Guardian
 from apps.audit.models import Action, AuditEvent
 from apps.libraries.models import LibraryMember, MembershipRequest, RequestStatus, StaffRole
 
-from .factories import give_role, make_library, make_person
+from .factories import give_role, make_library, make_member, make_person
 
 pytestmark = pytest.mark.django_db
 
@@ -55,7 +55,7 @@ def worker(library):
 
 
 def request_join(user, library):
-    return client_for(user).post(reverse("library-join", args=[library.pk]))
+    return client_for(user).post(reverse("library-membership"))
 
 
 def test_minor_join_creates_pending_request(library) -> None:
@@ -68,11 +68,10 @@ def test_minor_join_creates_pending_request(library) -> None:
     assert MembershipRequest.objects.get(user=minor).status == RequestStatus.PENDING
     assert AuditEvent.objects.filter(action=Action.MEMBERSHIP_REQUESTED).exists()
 
-    # Asking twice is refused; the library list shows the pending state.
+    # Asking twice is refused; the membership status shows the pending state.
     assert request_join(minor, library).json()["code"] == "request_pending"
-    listed = client_for(minor).get(reverse("libraries")).json()[0]
-    assert listed["request_status"] == "pending"
-    assert listed["is_member"] is False
+    status = client_for(minor).get(reverse("library-membership")).json()
+    assert status == {"status": "pending", "rejection_reason": None}
 
 
 def test_minor_without_guardian_cannot_request(library) -> None:
@@ -85,9 +84,9 @@ def test_staff_sees_pending_requests_and_viewing_is_audited(library, worker) -> 
     request_join(minor, library)
 
     me = client_for(worker).get(reverse("auth-me")).json()
-    assert me["staff_roles"][0]["pending_requests"] == 1
+    assert me["staff_role"]["pending_requests"] == 1
 
-    data = client_for(worker).get(reverse("library-requests", args=[library.pk])).json()
+    data = client_for(worker).get(reverse("library-requests")).json()
     assert len(data) == 1
     assert data[0]["member"]["full_name"] == minor.full_name
     assert data[0]["member"]["age"] == 16
@@ -104,7 +103,7 @@ def test_approval_needs_in_person_guardian_confirmation(
     minor = make_minor()
     request_join(minor, library)
     req = MembershipRequest.objects.get(user=minor)
-    url = reverse("library-request-approve", args=[library.pk, req.pk])
+    url = reverse("library-request-approve", args=[req.pk])
 
     refused = client_for(worker).post(url, {"guardian_authorized": False}, format="json")
     assert refused.status_code == 400
@@ -137,7 +136,7 @@ def test_rejection_with_reason_and_new_request(
     minor = make_minor()
     request_join(minor, library)
     req = MembershipRequest.objects.get(user=minor)
-    url = reverse("library-request-reject", args=[library.pk, req.pk])
+    url = reverse("library-request-reject", args=[req.pk])
 
     assert client_for(worker).post(url, {}, format="json").status_code == 400
     mail.outbox.clear()
@@ -149,27 +148,25 @@ def test_rejection_with_reason_and_new_request(
     assert [m.to[0] for m in mail.outbox] == [minor.email]
     assert "O responsável não compareceu." in mail.outbox[0].body
 
-    listed = client_for(minor).get(reverse("libraries")).json()[0]
-    assert listed["request_status"] == "rejected"
-    assert listed["rejection_reason"] == "O responsável não compareceu."
+    status = client_for(minor).get(reverse("library-membership")).json()
+    assert status == {"status": "rejected", "rejection_reason": "O responsável não compareceu."}
 
     # They can ask again later.
     assert request_join(minor, library).status_code == 202
 
 
-def test_only_staff_of_that_library_can_decide(library) -> None:
+def test_only_staff_can_decide(library) -> None:
     minor = make_minor()
     request_join(minor, library)
     req = MembershipRequest.objects.get(user=minor)
-    other_library = make_library(name="Outra", cnpj="11444777000161")
-    outsider = make_person(2)
-    give_role(outsider, other_library, StaffRole.OWNER)
+    outsider = make_person(2)  # a member, not staff
+    make_member(outsider, library)
 
     for user in (outsider, minor):
         client = client_for(user)
-        assert client.get(reverse("library-requests", args=[library.pk])).status_code == 403
+        assert client.get(reverse("library-requests")).status_code == 403
         response = client.post(
-            reverse("library-request-approve", args=[library.pk, req.pk]),
+            reverse("library-request-approve", args=[req.pk]),
             {"guardian_authorized": True},
             format="json",
         )
@@ -184,6 +181,25 @@ def test_turning_18_while_waiting_joins_directly(library) -> None:
 
     assert request_join(minor, library).status_code == 204
     assert MembershipRequest.objects.get(user=minor).status == RequestStatus.CANCELLED
+
+
+def test_daily_job_starts_the_membership_of_who_turned_18_while_waiting(library) -> None:
+    waiting = make_minor(1)
+    request_join(waiting, library)
+    waiting.birth_date = birth_for_age(18, days_after_birthday=0)
+    waiting.save()
+    still_minor = make_minor(2)
+    request_join(still_minor, library)
+
+    out = StringIO()
+    call_command("end_guardianships", stdout=out)
+
+    assert LibraryMember.objects.filter(user=waiting, is_active=True).exists()
+    assert MembershipRequest.objects.get(user=waiting).status == RequestStatus.CANCELLED
+    assert not LibraryMember.objects.filter(user=still_minor).exists()
+    event = AuditEvent.objects.get(action=Action.MEMBER_JOINED, metadata__turned_18=True)
+    assert event.actor is None
+    assert "Started the membership of 1 people" in out.getvalue()
 
 
 def test_end_guardianships_deletes_guardian_data_at_18() -> None:
@@ -202,16 +218,3 @@ def test_end_guardianships_deletes_guardian_data_at_18() -> None:
     event = AuditEvent.objects.get(action=Action.GUARDIAN_REMOVED)
     assert event.target_id == str(adult_today.pk)
     assert "1 members" in out.getvalue()
-
-
-def test_membership_status_for_the_catalog_button(library) -> None:
-    minor = make_minor(5)
-    client = client_for(minor)
-    url = reverse("library-membership", args=[library.pk])
-    status = client.get(url).json()
-    assert status["is_member"] is False and status["request_status"] is None
-    client.post(reverse("library-join", args=[library.pk]))
-    assert client.get(url).json()["request_status"] == "pending"
-    library.is_active = False
-    library.save()
-    assert client.get(url).status_code == 404

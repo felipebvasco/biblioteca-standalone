@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 import App from '../App'
 import type { User } from '../api/auth'
-import { MARIA, mockApi, renderWithProviders } from '../test/render'
+import type { AppContext } from '../auth/contexts'
+import { MARIA, mockApi, renderWithProviders, staffUser } from '../test/render'
 import { activeItemFor, navItemsFor } from './navigation'
 
 const HEALTH = { body: { status: 'ok', database: 'ok' } }
@@ -26,62 +27,63 @@ async function menuLinks() {
     .map((link) => link.textContent)
 }
 
+const MEMBER_MENU = [
+  'Início',
+  'Acervo',
+  'Meus empréstimos',
+  'Carteirinha',
+  'Minha biblioteca',
+  'Meus dados (LGPD)',
+  'Meu perfil',
+  'Preferências',
+]
+
+const WORKER_MENU = [
+  'Início',
+  'Acervo',
+  'Balcão',
+  'Empréstimos',
+  'Filas',
+  'Membros',
+  'Multas',
+  'Aprovações',
+  'Meu perfil',
+  'Preferências',
+]
+
 describe('role-based navigation', () => {
-  it('a visitor sees Home and Libraries', async () => {
+  it('a member sees their loans, card and library; no view switcher', async () => {
     renderAs({})
-    expect(await menuLinks()).toEqual(['Início', 'Bibliotecas', 'Meu perfil', 'Preferências'])
+    expect(await menuLinks()).toEqual(MEMBER_MENU)
     expect(screen.queryByLabelText('Acessar como')).not.toBeInTheDocument()
   })
 
-  it('staff see approvals with the number of pending requests', async () => {
-    renderAs({
-      staff_roles: [
-        {
-          library_id: 1,
-          library_name: 'Central',
-          role: 'worker',
-          pending_requests: 2,
-          open_privacy_requests: 0,
-        },
-      ],
-    })
+  it('someone waiting for approval sees the catalog and the library, not loans', async () => {
+    renderAs({ membership: { status: 'pending', rejection_reason: null } })
     expect(await menuLinks()).toEqual([
       'Início',
       'Acervo',
-      'Balcão',
-      'Empréstimos',
-      'Filas',
-      'Membros',
-      'Multas',
-      'Aprovações2',
+      'Minha biblioteca',
+      'Meus dados (LGPD)',
       'Meu perfil',
       'Preferências',
     ])
+    expect(await screen.findByText('Aguardando aprovação')).toBeInTheDocument()
+  })
+
+  it('staff see approvals with the number of pending requests', async () => {
+    renderAs(staffUser('worker', { member: false, pending: 2 }))
+    expect(await menuLinks()).toEqual(
+      WORKER_MENU.map((label) => (label === 'Aprovações' ? 'Aprovações2' : label)),
+    )
     const nav = screen.getByRole('navigation', { name: 'Menu' })
     expect(within(nav).getByLabelText('2 pendentes')).toBeInTheDocument()
     // The home page shortcut shows the same count.
     expect(screen.getByRole('link', { name: /Aprovações.*Pedidos de menores/ })).toBeInTheDocument()
   })
 
-  it('an owner sees the staff page; a worker does not', async () => {
-    renderAs({
-      staff_roles: [
-        {
-          library_id: 1,
-          library_name: 'Central',
-          role: 'owner',
-          pending_requests: 0,
-          open_privacy_requests: 0,
-        },
-        {
-          library_id: 2,
-          library_name: 'Bairro',
-          role: 'worker',
-          pending_requests: 0,
-          open_privacy_requests: 0,
-        },
-      ],
-    })
+  it('an owner also sees the team, library data and legal documents', async () => {
+    renderAs(staffUser('owner', { member: false }))
     expect(await menuLinks()).toEqual([
       'Início',
       'Acervo',
@@ -91,133 +93,74 @@ describe('role-based navigation', () => {
       'Membros',
       'Multas',
       'Aprovações',
-      'Equipe',
       'Painel',
       'Auditoria',
       'LGPD',
       'Configurações',
-      'Meu perfil',
-      'Preferências',
-    ])
-
-    await userEvent.click(screen.getByRole('combobox', { name: 'Acessar como' }))
-    await userEvent.click(await screen.findByText('Bairro · Funcionário'))
-
-    expect(await menuLinks()).toEqual([
-      'Início',
-      'Acervo',
-      'Balcão',
-      'Empréstimos',
-      'Filas',
-      'Membros',
-      'Multas',
-      'Aprovações',
-      'Meu perfil',
-      'Preferências',
-    ])
-    expect(localStorage.getItem('activeContext')).toBe('staff:2')
-  })
-
-  it('the platform admin sees library management', async () => {
-    renderAs({ is_platform_admin: true })
-    expect(await menuLinks()).toEqual([
-      'Início',
-      'Gerenciar bibliotecas',
-      'Termos e privacidade',
-      'Auditoria',
+      'Equipe',
+      'Dados da biblioteca',
+      'Documentos legais',
       'Meu perfil',
       'Preferências',
     ])
   })
 
-  it('restores the saved context', async () => {
-    localStorage.setItem('activeContext', 'member:3')
-    renderAs({
-      staff_roles: [
-        {
-          library_id: 1,
-          library_name: 'Central',
-          role: 'worker',
-          pending_requests: 0,
-          open_privacy_requests: 0,
-        },
-      ],
-      memberships: [{ library_id: 3, library_name: 'Leitura', policy_pending: false }],
-    })
-    expect(await menuLinks()).toEqual([
-      'Início',
-      'Acervo',
-      'Meus empréstimos',
-      'Carteirinha',
-      'Minha biblioteca',
-      'Bibliotecas',
-      'Meu perfil',
-      'Preferências',
-    ])
+  it('staff who are members switch between the staff view and their member area', async () => {
+    renderAs(staffUser('worker'))
+    expect(await menuLinks()).toEqual(WORKER_MENU)
+    const switcher = screen.getByRole('combobox', { name: 'Acessar como' })
+    expect(switcher).toHaveValue('Área da equipe · Funcionário')
+
+    await userEvent.click(switcher)
+    await userEvent.click(await screen.findByText('Minha área de membro'))
+
+    expect(await menuLinks()).toEqual(MEMBER_MENU)
+    expect(localStorage.getItem('activeContext')).toBe('member')
   })
 
-  it('blocks the staff page for someone who is not owner there', async () => {
-    renderAs(
-      {
-        staff_roles: [
-          {
-            library_id: 1,
-            library_name: 'Central',
-            role: 'manager',
-            pending_requests: 0,
-            open_privacy_requests: 0,
-          },
-        ],
-      },
-      '/library/1/staff',
-    )
+  it('restores the saved view', async () => {
+    localStorage.setItem('activeContext', 'member')
+    renderAs(staffUser('worker'))
+    expect(await menuLinks()).toEqual(MEMBER_MENU)
+  })
+
+  it('blocks the team page for someone who is not an owner', async () => {
+    renderAs(staffUser('manager'), '/staff/team')
+    expect(await screen.findByText('Página não encontrada')).toBeInTheDocument()
+  })
+
+  it('blocks staff pages for members', async () => {
+    renderAs({}, '/staff/circulation')
     expect(await screen.findByText('Página não encontrada')).toBeInTheDocument()
   })
 })
 
 describe('activeItemFor', () => {
-  const items = navItemsFor({
-    kind: 'member',
-    id: 'member:2',
-    libraryId: 2,
-    libraryName: 'Central',
-    policyPending: false,
-    branding: null,
-  })
+  const items = navItemsFor({ kind: 'member', id: 'member' })
 
   it('lights up the deepest matching item', () => {
-    expect(activeItemFor(items, '/libraries/2/catalog/7')).toBe('/libraries/2/catalog')
-    expect(activeItemFor(items, '/libraries/2')).toBe('/libraries/2')
-    expect(activeItemFor(items, '/library/2/catalog/new')).toBe('/libraries/2/catalog')
-    expect(activeItemFor(items, '/libraries/2/magazines/3')).toBe('/libraries/2/catalog')
-    expect(activeItemFor(items, '/library/2/magazines/3/edit')).toBe('/libraries/2/catalog')
+    expect(activeItemFor(items, '/catalog/7')).toBe('/catalog')
+    expect(activeItemFor(items, '/library')).toBe('/library')
+    expect(activeItemFor(items, '/library/privacy')).toBe('/library/privacy')
+    expect(activeItemFor(items, '/staff/catalog/new')).toBe('/catalog')
+    expect(activeItemFor(items, '/magazines/3')).toBe('/catalog')
+    expect(activeItemFor(items, '/staff/magazines/3/edit')).toBe('/catalog')
     expect(activeItemFor(items, '/')).toBe('/')
   })
 })
 
 describe('home shortcut cards', () => {
-  const contexts = [
-    { kind: 'platform', id: 'platform' },
+  const contexts: AppContext[] = [
     {
       kind: 'staff',
-      id: 'staff:1',
-      libraryId: 1,
-      libraryName: 'C',
+      id: 'staff',
       role: 'owner',
       pendingRequests: 0,
       openPrivacyRequests: 0,
-      branding: null,
     },
-    {
-      kind: 'member',
-      id: 'member:1',
-      libraryId: 1,
-      libraryName: 'C',
-      policyPending: false,
-      branding: null,
-    },
-    { kind: 'visitor', id: 'visitor' },
-  ] as const
+    { kind: 'member', id: 'member' },
+    { kind: 'account', id: 'account' },
+  ]
 
   it.each(['pt-BR', 'en'])('every menu item has a card description in %s', async (lang) => {
     const { default: i18n } = await import('../i18n')

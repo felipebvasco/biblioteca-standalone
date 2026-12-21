@@ -3,8 +3,17 @@ from django.utils.translation import gettext as _
 
 from .services import pending_documents
 
-# Reachable before accepting: logging in/out, reading and accepting the documents.
-ALLOWED_PREFIXES = ("/api/auth/", "/api/legal/", "/api/health/", "/api/cep/")
+# Reachable before accepting: logging in/out, reading and accepting the documents, the
+# library's public data and logo, and the person's LGPD data requests (never blocked).
+ALLOWED_PREFIXES = (
+    "/api/auth/",
+    "/api/legal/",
+    "/api/health/",
+    "/api/cep/",
+    "/api/library/logo/",
+    "/api/library/privacy/",
+)
+ALLOWED_PATHS = {"/api/library/"}
 
 
 class ConsentRequiredMiddleware:
@@ -23,6 +32,7 @@ class ConsentRequiredMiddleware:
             and user.is_authenticated
             and request.path.startswith("/api/")
             and not request.path.startswith(ALLOWED_PREFIXES)
+            and request.path not in ALLOWED_PATHS
             and pending_documents(user)
         ):
             return JsonResponse(

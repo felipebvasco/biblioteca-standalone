@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
@@ -8,13 +8,12 @@ import { MARIA, mockApi, renderWithProviders } from '../test/render'
 
 const OWNER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'owner', pending_requests: 0 }],
+  staff_role: { role: 'owner' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
 const WORKER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'worker', pending_requests: 0 }],
+  staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
-const ADMIN = { ...MARIA, is_platform_admin: true }
 
 const CATEGORIES: AuditCategory[] = [
   {
@@ -36,7 +35,6 @@ function row(overrides: Partial<AuditRow> = {}): AuditRow {
     action: 'privacy.personal_data_viewed',
     action_label: 'Dados pessoais visualizados',
     category: 'privacy',
-    library: null,
     target: '',
     summary: 'Painel: atrasados agora · 3 pessoas',
     details: [
@@ -58,8 +56,8 @@ describe('audit log', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: OWNER },
-      'GET /api/libraries/2/audit/options/': { body: { categories: CATEGORIES } },
-      'GET /api/libraries/2/audit/': page(
+      'GET /api/library/audit/options/': { body: { categories: CATEGORIES } },
+      'GET /api/library/audit/': page(
         [
           row(),
           row({
@@ -77,12 +75,12 @@ describe('audit log', () => {
         ],
         1284,
       ),
-      'GET /api/libraries/2/audit/?category=fines': page([
+      'GET /api/library/audit/?category=fines': page([
         row({ id: 3, action: 'fines.waived', action_label: 'Multa perdoada', summary: 'R$ 5,00' }),
       ]),
-      'GET /api/libraries/2/audit/?category=fines&action=fines.waived': page([]),
+      'GET /api/library/audit/?category=fines&action=fines.waived': page([]),
     })
-    renderWithProviders(<App />, { route: '/library/2/audit' })
+    renderWithProviders(<App />, { route: '/staff/audit' })
 
     expect(await screen.findByRole('heading', { name: 'Auditoria' })).toBeInTheDocument()
     expect(await screen.findByText('1.284 registros · mais recentes primeiro')).toBeInTheDocument()
@@ -129,11 +127,11 @@ describe('audit log', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: OWNER },
-      'GET /api/libraries/2/audit/options/': { body: { categories: CATEGORIES } },
-      'GET /api/libraries/2/audit/': page([row()]),
-      'GET /api/libraries/2/audit/?start=2026-12-10': page([row()]),
+      'GET /api/library/audit/options/': { body: { categories: CATEGORIES } },
+      'GET /api/library/audit/': page([row()]),
+      'GET /api/library/audit/?start=2026-12-10': page([row()]),
     })
-    renderWithProviders(<App />, { route: '/library/2/audit' })
+    renderWithProviders(<App />, { route: '/staff/audit' })
     await screen.findByText('Dados pessoais visualizados')
     await user.type(screen.getByLabelText('De'), '10/12/2026')
     await user.type(screen.getByLabelText('Até'), '01/12/2026')
@@ -146,17 +144,17 @@ describe('audit log', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: OWNER },
-      'GET /api/libraries/2/audit/options/': { body: { categories: CATEGORIES } },
-      'GET /api/libraries/2/audit/': page([row()], 120),
-      'GET /api/libraries/2/audit/?page=2': page(
+      'GET /api/library/audit/options/': { body: { categories: CATEGORIES } },
+      'GET /api/library/audit/': page([row()], 120),
+      'GET /api/library/audit/?page=2': page(
         [row({ id: 9, action_label: 'Na página 2' })],
         120,
       ),
-      'GET /api/libraries/2/audit/?person=Maria': page([
+      'GET /api/library/audit/?person=Maria': page([
         row({ id: 5, action_label: 'Feito pela Maria' }),
       ]),
     })
-    renderWithProviders(<App />, { route: '/library/2/audit' })
+    renderWithProviders(<App />, { route: '/staff/audit' })
     await screen.findByText('Dados pessoais visualizados')
 
     // Pages: the open row closes when another page is shown.
@@ -170,29 +168,29 @@ describe('audit log', () => {
     await user.type(screen.getByLabelText('Pessoa (quem fez)'), 'ria')
     expect(await screen.findByText('Feito pela Maria', {}, { timeout: 2000 })).toBeInTheDocument()
     const searches = fetchMock.mock.calls.filter(([url]) => String(url).includes('person='))
-    expect(searches.map(([url]) => String(url))).toEqual(['/api/libraries/2/audit/?person=Maria'])
+    expect(searches.map(([url]) => String(url))).toEqual(['/api/library/audit/?person=Maria'])
 
     await user.click(screen.getByRole('button', { name: 'Limpar filtros' }))
     expect(await screen.findByText('Dados pessoais visualizados')).toBeInTheDocument()
     expect(screen.getByLabelText('Pessoa (quem fez)')).toHaveValue('')
   })
 
-  it('platform admin actions show no name, and labels follow the language', async () => {
+  it('actions done on the server show no person, and labels follow the language', async () => {
     mockApi({
       'GET /api/auth/me/': { body: { ...OWNER, language: 'en' } },
-      'GET /api/libraries/2/audit/options/': { status: 500, body: {} },
-      'GET /api/libraries/2/audit/': page([
+      'GET /api/library/audit/options/': { status: 500, body: {} },
+      'GET /api/library/audit/': page([
         row({
-          actor: { id: null, name: 'Platform administration', role: 'platform_admin' },
-          action_label: 'Library updated',
+          actor: null,
+          action_label: 'Staff role given',
           ip: '',
         }),
       ]),
     })
-    renderWithProviders(<App />, { route: '/library/2/audit' })
+    renderWithProviders(<App />, { route: '/staff/audit' })
     expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument()
-    expect(await screen.findByText('Platform administration')).toBeInTheDocument()
-    expect(screen.queryByText('Platform')).not.toBeInTheDocument() // no repeated badge
+    expect(await screen.findByText('Staff role given')).toBeInTheDocument()
+    expect(screen.getByText('Automatic')).toBeInTheDocument()
     expect(screen.getByText('1 record · newest first')).toBeInTheDocument()
     // Filter categories failed to load: said so, and the list still works.
     expect(
@@ -202,53 +200,8 @@ describe('audit log', () => {
 
   it('workers neither see the menu item nor open the page', async () => {
     mockApi({ 'GET /api/auth/me/': { body: WORKER } })
-    renderWithProviders(<App />, { route: '/library/2/audit' })
+    renderWithProviders(<App />, { route: '/staff/audit' })
     expect(await screen.findByText('Página não encontrada')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Auditoria' })).not.toBeInTheDocument()
-  })
-
-  it('the platform admin sees platform events, with the library column', async () => {
-    mockApi({
-      'GET /api/auth/me/': { body: ADMIN },
-      'GET /api/platform/audit/options/': {
-        body: {
-          categories: [
-            { value: 'libraries', label: 'Bibliotecas', actions: [] },
-            { value: 'legal', label: 'Termos e privacidade', actions: [] },
-          ],
-        },
-      },
-      'GET /api/platform/audit/': page([
-        row({
-          action: 'library.created',
-          action_label: 'Biblioteca criada',
-          actor: { id: 1, name: 'Admin Plataforma', role: 'platform_admin' },
-          library: 'Biblioteca do Bairro',
-          target: 'Biblioteca do Bairro',
-          summary: '',
-          details: [],
-        }),
-      ]),
-    })
-    renderWithProviders(<App />, { route: '/platform/audit' })
-    expect(
-      await screen.findByRole('heading', { name: 'Auditoria da plataforma' }),
-    ).toBeInTheDocument()
-    const table = await screen.findByRole('table')
-    expect(within(table).getByRole('columnheader', { name: 'Biblioteca' })).toBeInTheDocument()
-    expect(within(table).getByRole('columnheader', { name: 'Sobre' })).toBeInTheDocument()
-    expect(within(table).getByText('Biblioteca criada')).toBeInTheDocument()
-    // The library is named once when the event is about the library itself.
-    expect(within(table).getByText('Biblioteca do Bairro')).toBeInTheDocument()
-    expect(within(table).getByText('Plataforma')).toBeInTheDocument()
-    // No person filter or per-action menu: the platform view has few kinds of events.
-    expect(screen.queryByLabelText('Pessoa (quem fez)')).not.toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: 'Ação' })).not.toBeInTheDocument()
-  })
-
-  it('library owners cannot open the platform audit log', async () => {
-    mockApi({ 'GET /api/auth/me/': { body: OWNER } })
-    renderWithProviders(<App />, { route: '/platform/audit' })
-    expect(await screen.findByText('Página não encontrada')).toBeInTheDocument()
   })
 })

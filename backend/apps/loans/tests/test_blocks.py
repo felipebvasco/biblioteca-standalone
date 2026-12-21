@@ -16,6 +16,17 @@ from apps.notifications.tests.test_notices import minor_with_guardian, to
 pytestmark = pytest.mark.django_db
 
 
+def delete_account(client):
+    """Ending the membership = deleting the account (with the password)."""
+    from apps.accounts.tests.factories import PASSWORD
+
+    return client.post(reverse("auth-delete-account"), {"password": PASSWORD}, format="json")
+
+
+def blocker_codes(response) -> set:
+    return {b["code"] for b in response.json().get("blockers", [])}
+
+
 @pytest.fixture
 def emails(monkeypatch):
     monkeypatch.setattr(
@@ -28,12 +39,12 @@ def block(staff_user, library, member, reason="Danificou um livro", ends_on=None
     data = {"reason": reason}
     if ends_on is not None:
         data["ends_on"] = ends_on.isoformat()
-    url = reverse("library-member-block", args=[library.pk, member.pk])
+    url = reverse("library-member-block", args=[member.pk])
     return client_for(staff_user).post(url, data, format="json")
 
 
 def lift(staff_user, library, block_id):
-    url = reverse("library-block-lift", args=[library.pk, block_id])
+    url = reverse("library-block-lift", args=[block_id])
     return client_for(staff_user).post(url)
 
 
@@ -48,13 +59,12 @@ def test_blocked_member_cannot_request_renew_or_join_a_line(library, worker, mem
     assert "Danificou um livro" in blocked.json()["detail"]
     renew = client_for(member).post(reverse("loan-renew", args=[loan_id]))
     assert renew.json()["code"] == "blocked"
-    reserve = client_for(member).post(reverse("book-reserve", args=[library.pk, book.pk]))
+    reserve = client_for(member).post(reverse("book-reserve", args=[book.pk]))
     assert reserve.json()["code"] == "blocked"
 
-    # Returns still work, and so does leaving the library.
+    # Returns still work, and so does ending the membership (deleting the account).
     assert give_back(client_for(worker), library, loan_id).status_code == 200
-    leave = client_for(member).post(reverse("library-leave", args=[library.pk]))
-    assert leave.status_code == 204
+    assert delete_account(client_for(member)).status_code == 200
 
 
 def test_block_needs_a_reason_and_no_past_date(library, worker, member):
@@ -87,7 +97,7 @@ def test_block_ends_on_its_last_day_or_when_lifted(library, worker, member, book
     Loan.objects.update(status=LoanStatus.CANCELLED)
     block_id = block(worker, library, member).json()["id"]
     mine = client_for(member).get(reverse("my-blocks")).json()
-    assert [b["library_name"] for b in mine] == [library.name]
+    assert [b["id"] for b in mine] == [block_id]
     assert mine[0]["reason"] == "Danificou um livro" and mine[0]["ends_on"] is None
     response = lift(worker, library, block_id)
     assert response.status_code == 200 and response.json()["lifted_by"] == worker.full_name
@@ -106,14 +116,14 @@ def test_place_in_line_is_kept_and_served_when_the_block_is_lifted(
     make_member(third, library)
     first = request_book(client_for(other), library, book).json()["id"]
     request_book(client_for(third), library, book)
-    client_for(member).post(reverse("book-reserve", args=[library.pk, book.pk]))
+    client_for(member).post(reverse("book-reserve", args=[book.pk]))
     block_id = block(worker, library, member).json()["id"]
 
     # A copy comes back while blocked: it stays free, the member keeps their place.
-    client_for(worker).post(reverse("loan-staff-cancel", args=[library.pk, first]))
+    client_for(worker).post(reverse("loan-staff-cancel", args=[first]))
     reservation = Reservation.objects.get(member=member)
     assert reservation.status == ReservationStatus.WAITING
-    line = client_for(member).get(reverse("book-detail", args=[library.pk, book.pk])).json()
+    line = client_for(member).get(reverse("book-detail", args=[book.pk])).json()
     assert line["my_reservation"]["blocked"]["code"] == "blocked"
     lift(worker, library, block_id)
     reservation.refresh_from_db()
@@ -125,7 +135,7 @@ def test_staff_panel_shows_the_block_and_its_history(library, worker, member):
     block_id = block(worker, library, member, reason="Primeiro").json()["id"]
     lift(worker, library, block_id)
     block(worker, library, member, reason="Segundo")
-    url = reverse("circulation-member", args=[library.pk, member.pk])
+    url = reverse("circulation-member", args=[member.pk])
     panel = client_for(worker).get(url).json()
     assert panel["block"]["reason"] == "Segundo"
     assert panel["block"]["created_by"] == worker.full_name

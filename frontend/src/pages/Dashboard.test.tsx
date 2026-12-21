@@ -8,36 +8,15 @@ import { MARIA, mockApi, renderWithProviders } from '../test/render'
 
 const MANAGER = {
   ...MARIA,
-  staff_roles: [
-    {
-      library_id: 2,
-      library_name: 'Central',
-      role: 'manager',
-      pending_requests: 0,
-    },
-  ],
+  staff_role: { role: 'manager' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
 const OWNER = {
   ...MARIA,
-  staff_roles: [
-    {
-      library_id: 2,
-      library_name: 'Central',
-      role: 'owner',
-      pending_requests: 0,
-    },
-  ],
+  staff_role: { role: 'owner' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
 const WORKER = {
   ...MARIA,
-  staff_roles: [
-    {
-      library_id: 2,
-      library_name: 'Central',
-      role: 'worker',
-      pending_requests: 0,
-    },
-  ],
+  staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
 
 function report(overrides: Partial<Dashboard['summary']> = {}): Dashboard {
@@ -127,13 +106,13 @@ describe('dashboard', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: MANAGER },
-      'GET /api/libraries/2/dashboard/?period=30d': { body: report() },
-      'GET /api/libraries/2/dashboard/?period=7d': {
+      'GET /api/library/dashboard/?period=30d': { body: report() },
+      'GET /api/library/dashboard/?period=7d': {
         body: report({ pickups: 99 }),
       },
-      'GET /api/libraries/2/dashboard/overdue/': { body: OVERDUE },
+      'GET /api/library/dashboard/overdue/': { body: OVERDUE },
     })
-    renderWithProviders(<App />, { route: '/library/2/dashboard' })
+    renderWithProviders(<App />, { route: '/staff/dashboard' })
 
     expect(await screen.findByRole('heading', { name: 'Painel' })).toBeInTheDocument()
     expect(await screen.findByText('412 retiradas no período')).toBeInTheDocument()
@@ -152,7 +131,7 @@ describe('dashboard', () => {
     expect(screen.getByText(/tombo 000042/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Exportar Excel' })).toHaveAttribute(
       'href',
-      '/api/libraries/2/dashboard/export/?period=30d&kind=xlsx',
+      '/api/library/dashboard/export/?period=30d&kind=xlsx',
     )
 
     await user.click(screen.getByRole('radio', { name: 'Livros' }))
@@ -162,7 +141,7 @@ describe('dashboard', () => {
     expect(await screen.findByText('99 retiradas no período')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Exportar PDF' })).toHaveAttribute(
       'href',
-      '/api/libraries/2/dashboard/export/?period=7d&kind=pdf',
+      '/api/library/dashboard/export/?period=7d&kind=pdf',
     )
     // The overdue list (member names) is not loaded again when the period changes.
     const overdueCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes('/overdue/'))
@@ -173,13 +152,13 @@ describe('dashboard', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: MANAGER },
-      'GET /api/libraries/2/dashboard/?period=30d': { body: report() },
-      'GET /api/libraries/2/dashboard/overdue/': { body: [] },
-      'GET /api/libraries/2/dashboard/?period=custom&start=2026-10-01&end=2026-10-31': {
+      'GET /api/library/dashboard/?period=30d': { body: report() },
+      'GET /api/library/dashboard/overdue/': { body: [] },
+      'GET /api/library/dashboard/?period=custom&start=2026-10-01&end=2026-10-31': {
         body: report({ pickups: 50 }),
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/dashboard' })
+    renderWithProviders(<App />, { route: '/staff/dashboard' })
     await screen.findByText('412 retiradas no período')
     expect(await screen.findByText('Nenhum item atrasado.')).toBeInTheDocument()
 
@@ -196,7 +175,7 @@ describe('dashboard', () => {
     expect(await screen.findByText('50 retiradas no período')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Exportar PDF' })).toHaveAttribute(
       'href',
-      '/api/libraries/2/dashboard/export/?period=custom&start=2026-10-01&end=2026-10-31&kind=pdf',
+      '/api/library/dashboard/export/?period=custom&start=2026-10-01&end=2026-10-31&kind=pdf',
     )
     const custom = fetchMock.mock.calls.filter(([url]) => String(url).includes('period=custom'))
     expect(custom).toHaveLength(1)
@@ -206,14 +185,14 @@ describe('dashboard', () => {
     const user = userEvent.setup()
     mockApi({
       'GET /api/auth/me/': { body: MANAGER },
-      'GET /api/libraries/2/dashboard/?period=30d': { body: report() },
-      'GET /api/libraries/2/dashboard/overdue/': { body: [] },
-      'GET /api/libraries/2/dashboard/?period=custom&start=2026-10-31&end=2026-10-01': {
+      'GET /api/library/dashboard/?period=30d': { body: report() },
+      'GET /api/library/dashboard/overdue/': { body: [] },
+      'GET /api/library/dashboard/?period=custom&start=2026-10-31&end=2026-10-01': {
         status: 400,
         body: { detail: 'O início deve ser antes do fim.' },
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/dashboard' })
+    renderWithProviders(<App />, { route: '/staff/dashboard' })
     await screen.findByText('412 retiradas no período')
 
     await user.click(screen.getByRole('radio', { name: 'Personalizado…' }))
@@ -232,12 +211,12 @@ describe('dashboard', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: OWNER },
-      'GET /api/libraries/2/dashboard/?period=30d': {
+      'GET /api/library/dashboard/?period=30d': {
         body: report({ active_loans: 1234 }),
       },
-      'GET /api/libraries/2/dashboard/overdue/': { body: [] },
+      'GET /api/library/dashboard/overdue/': { body: [] },
     })
-    renderWithProviders(<App />, { route: '/library/2/dashboard' })
+    renderWithProviders(<App />, { route: '/staff/dashboard' })
     // Owners open it too; numbers use the language's separators.
     expect(await screen.findByText('1.234')).toBeInTheDocument()
 
@@ -251,13 +230,13 @@ describe('dashboard', () => {
   it('a failed overdue list shows an error, apart from the numbers', async () => {
     mockApi({
       'GET /api/auth/me/': { body: MANAGER },
-      'GET /api/libraries/2/dashboard/?period=30d': { status: 500, body: {} },
-      'GET /api/libraries/2/dashboard/overdue/': {
+      'GET /api/library/dashboard/?period=30d': { status: 500, body: {} },
+      'GET /api/library/dashboard/overdue/': {
         status: 403,
         body: { detail: 'Você não tem permissão para executar essa ação.' },
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/dashboard' })
+    renderWithProviders(<App />, { route: '/staff/dashboard' })
     expect(
       await screen.findByText('Você não tem permissão para executar essa ação.'),
     ).toBeInTheDocument()
@@ -268,19 +247,19 @@ describe('dashboard', () => {
   it('shows the API message for an invalid period', async () => {
     mockApi({
       'GET /api/auth/me/': { body: MANAGER },
-      'GET /api/libraries/2/dashboard/?period=30d': {
+      'GET /api/library/dashboard/?period=30d': {
         status: 400,
         body: { detail: 'A data de fim não pode estar no futuro.' },
       },
-      'GET /api/libraries/2/dashboard/overdue/': { body: [] },
+      'GET /api/library/dashboard/overdue/': { body: [] },
     })
-    renderWithProviders(<App />, { route: '/library/2/dashboard' })
+    renderWithProviders(<App />, { route: '/staff/dashboard' })
     expect(await screen.findByText('A data de fim não pode estar no futuro.')).toBeInTheDocument()
   })
 
   it('workers neither see the menu item nor open the page', async () => {
     mockApi({ 'GET /api/auth/me/': { body: WORKER } })
-    renderWithProviders(<App />, { route: '/library/2/dashboard' })
+    renderWithProviders(<App />, { route: '/staff/dashboard' })
     expect(await screen.findByText('Página não encontrada')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Painel' })).not.toBeInTheDocument()
   })

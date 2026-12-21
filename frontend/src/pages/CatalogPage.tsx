@@ -18,10 +18,7 @@ import {
 import { useDebouncedValue } from '@mantine/hooks'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-
-import { JoinLibrary } from '../components/JoinLibrary'
-import { MyBlocks } from '../components/MyBlocks'
+import { Link, useSearchParams } from 'react-router'
 
 import {
   AGE_RATINGS,
@@ -31,40 +28,23 @@ import {
   type MagazineSummary,
 } from '../api/catalog'
 import { AgeRatingBadge } from '../components/AgeRatingBadge'
+import { BecomeMember } from '../components/BecomeMember'
 import { BookCover } from '../components/BookCover'
 import { LockIcon, PlusIcon, SearchIcon } from '../components/icons'
-import { useAuth } from '../auth/useAuth'
+import { MyBlocks } from '../components/MyBlocks'
 import { useApiData } from '../hooks/useApiData'
 import { memberRule } from '../utils/loanRules'
 
 type Kind = 'books' | 'magazines'
 
-/** Items per library in the "Todas" view; "Ver todos" opens the rest. */
-const PREVIEW_SIZE = 8
-
-interface LibraryBlock {
-  id: number
-  name: string
-  count: number
-  results: (BookSummary | MagazineSummary)[]
-}
-
 /**
- * A library's catalog, open to anyone logged in so people can choose a library.
- * Books and magazines are listed separately; the choice stays in the URL (?type=magazines)
- * so coming back from a magazine returns to the magazines. Members of 2+ libraries get
- * chips to switch library, or see all of them (?all=1) in one block per library.
+ * The library's catalog. Books and magazines are listed separately; the choice stays in the
+ * URL (?type=magazines) so coming back from a magazine returns to the magazines.
  */
 export function CatalogPage() {
   const { t } = useTranslation()
-  const libraryId = Number(useParams().libraryId)
   const [params, setParams] = useSearchParams()
   const kind: Kind = params.get('type') === 'magazines' ? 'magazines' : 'books'
-  const navigate = useNavigate()
-  const { user } = useAuth()
-  const memberships = user?.memberships ?? []
-  const multi = memberships.length >= 2
-  const showAll = multi && params.get('all') === '1'
   const [search, setSearch] = useState('')
   const [q] = useDebouncedValue(search.trim(), 300)
   const [genre, setGenre] = useState<string | null>(null)
@@ -77,39 +57,11 @@ export function CatalogPage() {
   const { data, error } = useApiData<CatalogData>(
     () =>
       kind === 'books'
-        ? catalogApi.books(libraryId, filters).then((r) => ({ ...r, kind: 'books' as const }))
-        : magazinesApi.list(libraryId, filters).then((r) => ({ ...r, kind: 'magazines' as const })),
-    JSON.stringify([libraryId, kind, filters]),
+        ? catalogApi.books(filters).then((r) => ({ ...r, kind: 'books' as const }))
+        : magazinesApi.list(filters).then((r) => ({ ...r, kind: 'magazines' as const })),
+    JSON.stringify([kind, filters]),
   )
-  const { data: genres } = useApiData(() => catalogApi.genres(libraryId), String(libraryId))
-  // Every library of the person with the same search: counts for the chips, blocks for "Todas".
-  const overviewFilters = { q, genre, age_max: ageMax, available, page: 1 }
-  const { data: blocks } = useApiData<LibraryBlock[] | null>(
-    () =>
-      multi
-        ? Promise.all(
-            memberships.map(async (m) => {
-              const page =
-                kind === 'books'
-                  ? await catalogApi.books(m.library_id, overviewFilters)
-                  : await magazinesApi.list(m.library_id, overviewFilters)
-              return { id: m.library_id, name: m.library_name, count: page.count, results: page.results }
-            }),
-          )
-        : Promise.resolve(null),
-    JSON.stringify([memberships.map((m) => m.library_id), kind, overviewFilters]),
-  )
-
-  /** Another library (or all of them), keeping the search, the filters and the type. */
-  function pickLibrary(id: number | 'all') {
-    const query = new URLSearchParams()
-    if (kind === 'magazines') query.set('type', 'magazines')
-    if (id === 'all') query.set('all', '1')
-    const target = id === 'all' ? libraryId : id
-    setPage(1)
-    void navigate(`/libraries/${target}/catalog${query.size ? `?${query}` : ''}`)
-  }
-
+  const { data: genres } = useApiData(() => catalogApi.genres())
   // Any filter change starts again from the first page.
   function change<T>(setter: (value: T) => void) {
     return (value: T) => {
@@ -120,7 +72,7 @@ export function CatalogPage() {
 
   if (error) return <Alert color="red">{t('libraries.notAvailable')}</Alert>
 
-  const isStaff = !showAll && (data?.library.is_staff ?? false)
+  const isStaff = data?.library.is_staff ?? false
   const pages = data ? Math.max(1, Math.ceil(data.count / 24)) : 1
 
   return (
@@ -128,18 +80,12 @@ export function CatalogPage() {
       <Group justify="space-between" align="flex-end">
         <div>
           <Title order={2}>{t('catalog.title')}</Title>
-          <Text c="dimmed">
-            {showAll ? t('catalog.allLibraries') : (data?.library.name ?? ' ')}
-          </Text>
+          <Text c="dimmed">{data?.library.name ?? ' '}</Text>
         </div>
         {isStaff && (
           <Button
             component={Link}
-            to={
-              kind === 'books'
-                ? `/library/${libraryId}/catalog/new`
-                : `/library/${libraryId}/magazines/new`
-            }
+            to={kind === 'books' ? '/staff/catalog/new' : '/staff/magazines/new'}
             leftSection={<PlusIcon />}
           >
             {t(kind === 'books' ? 'catalog.add' : 'magazines.add')}
@@ -147,17 +93,15 @@ export function CatalogPage() {
         )}
       </Group>
 
-      {!showAll && <JoinLibrary libraryId={libraryId} />}
-      <MyBlocks libraryId={showAll ? undefined : libraryId} />
+      <BecomeMember />
+      <MyBlocks />
 
       <SegmentedControl
         fullWidth
         size="md"
         value={kind}
         onChange={(value) => {
-          const next: Record<string, string> = value === 'magazines' ? { type: 'magazines' } : {}
-          if (showAll) next.all = '1'
-          setParams(next, { replace: true })
+          setParams(value === 'magazines' ? { type: 'magazines' } : {}, { replace: true })
           setPage(1)
         }}
         data={[
@@ -219,87 +163,7 @@ export function CatalogPage() {
         </Stack>
       </Card>
 
-      {multi && (
-        <Group gap="xs" role="group" aria-label={t('catalog.libraryFilter')}>
-          {[{ id: 'all' as const, name: t('myLoans.allLibraries') }, ...(blocks ?? [])].map(
-            (library) => {
-              const active = library.id === 'all' ? showAll : !showAll && library.id === libraryId
-              const count =
-                library.id === 'all'
-                  ? (blocks ?? []).reduce((sum, b) => sum + b.count, 0)
-                  : (library as LibraryBlock).count
-              return (
-                <Button
-                  key={library.id}
-                  radius="xl"
-                  size="sm"
-                  variant={active ? 'filled' : 'default'}
-                  aria-pressed={active}
-                  onClick={() => pickLibrary(library.id)}
-                  rightSection={
-                    blocks && (
-                      <Badge size="sm" variant={active ? 'white' : 'light'} circle>
-                        {count}
-                      </Badge>
-                    )
-                  }
-                >
-                  {library.name}
-                </Button>
-              )
-            },
-          )}
-        </Group>
-      )}
-
-      {showAll ? (
-        blocks === null ? (
-          <Loader />
-        ) : (
-          <Stack gap="xl">
-            {blocks.map((block) => (
-              <Stack key={block.id} gap="sm" component="section" aria-label={block.name}>
-                <Group justify="space-between" align="baseline">
-                  <div>
-                    <Title order={3} size="h4">
-                      {block.name}
-                    </Title>
-                    <Text size="sm" c="dimmed">
-                      {t(kind === 'books' ? 'catalog.count' : 'magazines.count', {
-                        count: block.count,
-                      })}
-                    </Text>
-                  </div>
-                  {block.count > PREVIEW_SIZE && (
-                    <Button variant="subtle" size="sm" onClick={() => pickLibrary(block.id)}>
-                      {t('catalog.seeAll', { count: block.count })}
-                    </Button>
-                  )}
-                </Group>
-                {block.count === 0 ? (
-                  <Text c="dimmed" size="sm">
-                    {t('catalog.nothingHere')}
-                  </Text>
-                ) : (
-                  <SimpleGrid cols={{ base: 2, xs: 3, sm: 4, lg: 6 }} spacing="lg">
-                    {block.results.slice(0, PREVIEW_SIZE).map((item) =>
-                      kind === 'books' ? (
-                        <BookCard key={item.id} book={item as BookSummary} libraryId={block.id} />
-                      ) : (
-                        <MagazineCard
-                          key={item.id}
-                          magazine={item as MagazineSummary}
-                          libraryId={block.id}
-                        />
-                      ),
-                    )}
-                  </SimpleGrid>
-                )}
-              </Stack>
-            ))}
-          </Stack>
-        )
-      ) : data === null || data.kind !== kind ? (
+      {data === null || data.kind !== kind ? (
         <Loader />
       ) : data.results.length === 0 ? (
         <Text c="dimmed" ta="center" py="xl">
@@ -314,11 +178,9 @@ export function CatalogPage() {
           </Text>
           <SimpleGrid cols={{ base: 2, xs: 3, sm: 4, lg: 6 }} spacing="lg">
             {data.kind === 'books'
-              ? data.results.map((book) => (
-                  <BookCard key={book.id} book={book} libraryId={libraryId} />
-                ))
+              ? data.results.map((book) => <BookCard key={book.id} book={book} />)
               : data.results.map((magazine) => (
-                  <MagazineCard key={magazine.id} magazine={magazine} libraryId={libraryId} />
+                  <MagazineCard key={magazine.id} magazine={magazine} />
                 ))}
           </SimpleGrid>
           {pages > 1 && (
@@ -384,12 +246,12 @@ function LocalOnlyBadge({ item }: { item: BookSummary | MagazineSummary }) {
   )
 }
 
-function MagazineCard({ magazine, libraryId }: { magazine: MagazineSummary; libraryId: number }) {
+function MagazineCard({ magazine }: { magazine: MagazineSummary }) {
   const { t } = useTranslation()
   return (
     <Card
       component={Link}
-      to={`/libraries/${libraryId}/magazines/${magazine.id}`}
+      to={`/magazines/${magazine.id}`}
       className="hub-lift"
       p="sm"
       style={{ opacity: magazine.is_active ? 1 : 0.6 }}
@@ -417,12 +279,12 @@ function MagazineCard({ magazine, libraryId }: { magazine: MagazineSummary; libr
   )
 }
 
-function BookCard({ book, libraryId }: { book: BookSummary; libraryId: number }) {
+function BookCard({ book }: { book: BookSummary }) {
   const { t } = useTranslation()
   return (
     <Card
       component={Link}
-      to={`/libraries/${libraryId}/catalog/${book.id}`}
+      to={`/catalog/${book.id}`}
       className="hub-lift"
       p="sm"
       style={{ opacity: book.is_active ? 1 : 0.6 }}

@@ -254,21 +254,7 @@ def export_pdf(data: dict, language: str | None) -> bytes:
                 ],
                 [55, 25, 50, 40],
             ),
-            Paragraph(_("Library privacy policies accepted"), h2),
-            table(
-                [_("Library"), _("Version"), _("Accepted"), _("IP address")],
-                [
-                    [
-                        c["library"],
-                        str(c["version"]),
-                        _date(c["accepted_at"]),
-                        c["ip_address"] or "—",
-                    ]
-                    for c in data["library_policies_accepted"]
-                ],
-                [55, 25, 50, 40],
-            ),
-            Paragraph(_("Data requests to libraries"), h2),
+            Paragraph(_("Data requests"), h2),
             table(
                 [
                     _("Library"),

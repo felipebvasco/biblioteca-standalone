@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest'
 import App from '../App'
 import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render'
 
-const MEMBER = { ...MARIA, memberships: [{ library_id: 2, library_name: 'Central' }] }
+const MEMBER = { ...MARIA, membership: { status: 'member' as const, rejection_reason: null } }
 const WORKER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'worker', pending_requests: 0 }],
+  staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
 const ITEM = {
   kind: 'book',
@@ -85,12 +85,12 @@ describe('fines', () => {
     const counts = { all: 1, active: 1, requested: 0, soon: 0, overdue: 1 }
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/loans/': {
+      'GET /api/library/loans/': {
         body: { count: 1, next: null, previous: null, results: [late], counts },
       },
-      'POST /api/libraries/2/loans/41/return/': { body: { ...late, status: 'returned' } },
+      'POST /api/library/loans/41/return/': { body: { ...late, status: 'returned' } },
     })
-    renderWithProviders(<App />, { route: '/library/2/loans' })
+    renderWithProviders(<App />, { route: '/staff/loans' })
     expect(await screen.findByText(money('Multa até agora: R$ 5,00'))).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Registrar devolução' }))
     const dialog = await screen.findByRole('dialog')
@@ -113,7 +113,7 @@ describe('fines', () => {
     ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Registrar devolução' }))
     expect(await screen.findByText(money('Multa cobrada: R$ 12,00'))).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/libraries/2/loans/41/return/')).toEqual({
+    expect(requestBody(fetchMock, 'POST /api/library/loans/41/return/')).toEqual({
       condition: 'damaged',
       notes: '',
       charge: 12,
@@ -179,12 +179,12 @@ describe('fines', () => {
     })
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/fines/?status=open': page([fine(), { ...old, contact: null }]),
-      'GET /api/libraries/2/fines/?status=weeks8': page([old]),
-      'POST /api/libraries/2/fines/70/pay/': { body: fine({ status: 'paid' }) },
-      'POST /api/libraries/2/fines/72/waive/': { body: fine({ id: 72, status: 'waived' }) },
+      'GET /api/library/fines/?status=open': page([fine(), { ...old, contact: null }]),
+      'GET /api/library/fines/?status=weeks8': page([old]),
+      'POST /api/library/fines/70/pay/': { body: fine({ status: 'paid' }) },
+      'POST /api/library/fines/72/waive/': { body: fine({ id: 72, status: 'waived' }) },
     })
-    renderWithProviders(<App />, { route: '/library/2/fines' })
+    renderWithProviders(<App />, { route: '/staff/fines' })
     expect(await screen.findByText(money('R$ 10,00 em aberto'))).toBeInTheDocument()
     expect(screen.getByText('1 pagamento para confirmar')).toBeInTheDocument()
     expect(screen.queryByText(/Rosa/)).not.toBeInTheDocument()
@@ -195,7 +195,7 @@ describe('fines', () => {
     await user.click(within(dialog).getByText('Pix'))
     await user.click(within(dialog).getByRole('button', { name: 'Registrar pagamento' }))
     expect(await screen.findByText('Pagamento registrado.')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/libraries/2/fines/70/pay/')).toEqual({ method: 'pix' })
+    expect(requestBody(fetchMock, 'POST /api/library/fines/70/pay/')).toEqual({ method: 'pix' })
 
     await user.click(screen.getByRole('radio', { name: '+8 semanas (1)' }))
     expect(await screen.findByText('Responsável: Rosa Responsável')).toBeInTheDocument()
@@ -212,7 +212,7 @@ describe('fines', () => {
     await user.type(within(dialog).getByRole('textbox', { name: 'Motivo' }), 'Acordo com a família')
     await user.click(confirm)
     expect(await screen.findByText('Multa perdoada.')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/libraries/2/fines/72/waive/')).toEqual({
+    expect(requestBody(fetchMock, 'POST /api/library/fines/72/waive/')).toEqual({
       reason: 'Acordo com a família',
     })
   })

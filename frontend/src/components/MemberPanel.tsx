@@ -20,13 +20,11 @@ export interface LoanRowActions {
 
 /** One member's loans, fines and block at this library: the Balcão panel (staff). */
 export function MemberPanel({
-  libraryId,
   panel,
   rowProps,
   onChange,
   onClose,
 }: {
-  libraryId: number
   panel: MemberPanelData
   rowProps: LoanRowActions
   onChange: () => void
@@ -37,7 +35,7 @@ export function MemberPanel({
     <Stack gap="sm">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <Group gap="sm" wrap="nowrap">
-          <MemberAvatar libraryId={libraryId} member={panel.member} />
+          <MemberAvatar member={panel.member} />
           <div>
             <Group gap="xs">
               <Title order={4}>{panel.member.full_name}</Title>
@@ -63,7 +61,6 @@ export function MemberPanel({
       </Group>
       {panel.has_overdue && <Alert color="red">{t('circulation.memberOverdue')}</Alert>}
       <MemberBlockSection
-        libraryId={libraryId}
         member={panel.member}
         block={panel.block}
         pastBlocks={panel.past_blocks}
@@ -79,7 +76,6 @@ export function MemberPanel({
           {panel.fines.map((fine) => (
             <StaffFineRow
               key={fine.id}
-              libraryId={libraryId}
               fine={fine}
               showMember={false}
               onDone={onChange}
@@ -95,7 +91,6 @@ export function MemberPanel({
         ))
       )}
       <MemberCardSection
-        libraryId={libraryId}
         member={panel.member}
         number={panel.card.number}
         onChange={onChange}

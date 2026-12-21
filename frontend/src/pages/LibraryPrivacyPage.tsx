@@ -6,7 +6,6 @@ import {
   Grid,
   Group,
   Loader,
-  Modal,
   Pagination,
   SegmentedControl,
   Select,
@@ -22,20 +21,17 @@ import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
 
 import { ApiError } from '../api/client'
 import {
   privacyApi,
   type Dpo,
-  type PolicyInput,
-  type PolicyPanel,
   type RequestFilter,
   type RequestStatus,
   type StaffDataRequestDetail,
 } from '../api/privacy'
 import { useAuth } from '../auth/useAuth'
-import { Markdown } from '../components/Markdown'
+import { DpoContact } from '../components/DpoContact'
 import { useApiData } from '../hooks/useApiData'
 import { formatPhone } from '../utils/br'
 import { fullDate } from '../utils/dates'
@@ -44,10 +40,12 @@ import { deadline, statusColor } from '../utils/privacy'
 const FILTERS: RequestFilter[] = ['open', 'due', 'closed', 'all']
 const PAGE_SIZE = 50
 
-/** Owners and managers: members' data requests, the library's privacy policy and its DPO. */
+/**
+ * Owners and managers: members' data requests and the DPO (owners edit it). The privacy
+ * policy itself is one of the legal documents owners publish.
+ */
 export function LibraryPrivacyPage() {
   const { t } = useTranslation()
-  const libraryId = Number(useParams().libraryId)
   const [tab, setTab] = useState<string | null>('requests')
 
   return (
@@ -61,17 +59,13 @@ export function LibraryPrivacyPage() {
       <Tabs value={tab} onChange={setTab}>
         <Tabs.List>
           <Tabs.Tab value="requests">{t('privacy.staff.tabRequests')}</Tabs.Tab>
-          <Tabs.Tab value="policy">{t('privacy.staff.tabPolicy')}</Tabs.Tab>
           <Tabs.Tab value="dpo">{t('privacy.staff.tabDpo')}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="requests" pt="md">
-          <RequestsTab libraryId={libraryId} />
-        </Tabs.Panel>
-        <Tabs.Panel value="policy" pt="md">
-          <PolicyTab libraryId={libraryId} />
+          <RequestsTab />
         </Tabs.Panel>
         <Tabs.Panel value="dpo" pt="md">
-          <DpoTab libraryId={libraryId} />
+          <DpoTab />
         </Tabs.Panel>
       </Tabs>
     </Stack>
@@ -80,7 +74,7 @@ export function LibraryPrivacyPage() {
 
 // --- Requests -------------------------------------------------------------------------------
 
-function RequestsTab({ libraryId }: { libraryId: number }) {
+function RequestsTab() {
   const { t, i18n } = useTranslation()
   const { refresh } = useAuth()
   const [filter, setFilter] = useState<RequestFilter>('open')
@@ -90,9 +84,9 @@ function RequestsTab({ libraryId }: { libraryId: number }) {
   const [dirty, setDirty] = useState(false)
   const detailRef = useRef<HTMLDivElement>(null)
   const phone = useMediaQuery('(max-width: 48em)')
-  const key = `${libraryId}/${filter}/${page}`
+  const key = `${filter}/${page}`
   const { data, error, reload } = useApiData(
-    () => privacyApi.requests(libraryId, filter, page).then((result) => ({ key, result })),
+    () => privacyApi.requests(filter, page).then((result) => ({ key, result })),
     key,
   )
   const list = data?.key === key ? data.result : null
@@ -239,7 +233,6 @@ function RequestsTab({ libraryId }: { libraryId: number }) {
             ) : (
               <RequestDetail
                 key={selected}
-                libraryId={libraryId}
                 requestId={selected}
                 onChanged={changed}
                 onDirtyChange={setDirty}
@@ -260,19 +253,17 @@ const NEXT: Record<RequestStatus, RequestStatus[]> = {
 }
 
 function RequestDetail({
-  libraryId,
   requestId,
   onChanged,
   onDirtyChange,
 }: {
-  libraryId: number
   requestId: number
   onChanged: () => Promise<void>
   onDirtyChange: (dirty: boolean) => void
 }) {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
-  const { data, error } = useApiData(() => privacyApi.request(libraryId, requestId), '')
+  const { data, error } = useApiData(() => privacyApi.request(requestId), '')
   const [request, setRequest] = useState<StaffDataRequestDetail | null>(null)
   const current = request ?? data
   const [status, setStatus] = useState<RequestStatus | null>(null)
@@ -303,15 +294,13 @@ function RequestDetail({
     try {
       let updated: StaffDataRequestDetail
       if (kind === 'draft') {
-        updated = await privacyApi.saveDraft(libraryId, current.id, text)
+        updated = await privacyApi.saveDraft(current.id, text)
       } else {
         // Moving to review keeps what was typed as the draft.
         if (!needsText && text !== current.draft_answer) {
-          await privacyApi.saveDraft(libraryId, current.id, text)
+          await privacyApi.saveDraft(current.id, text)
         }
-        updated = await privacyApi.changeStatus(
-          libraryId,
-          current.id,
+        updated = await privacyApi.changeStatus(current.id,
           chosen!,
           needsText ? text : '',
         )
@@ -449,273 +438,61 @@ function RequestDetail({
   )
 }
 
-// --- Policy ---------------------------------------------------------------------------------
+// --- DPO ------------------------------------------------------------------------------------
 
-const EMPTY_POLICY: PolicyInput = { content_pt: '', content_en: '', changes_pt: '', changes_en: '' }
-
-function PolicyTab({ libraryId }: { libraryId: number }) {
-  const { t } = useTranslation()
-  const { data, error, reload } = useApiData(() => privacyApi.policy(libraryId), `${libraryId}`)
+function DpoTab() {
+  const { t, i18n } = useTranslation()
+  const { data, error } = useApiData(() => privacyApi.dpo(), 'dpo')
   if (error) return <Alert color="red">{t('privacy.loadError')}</Alert>
   if (!data) return <Loader />
-  return (
-    <PolicyEditor
-      key={data.current?.version ?? 0}
-      libraryId={libraryId}
-      panel={data}
-      onPublished={reload}
-    />
-  )
-}
-
-function PolicyEditor({
-  libraryId,
-  panel,
-  onPublished,
-}: {
-  libraryId: number
-  panel: PolicyPanel
-  onPublished: () => void
-}) {
-  const { t, i18n } = useTranslation()
-  const current = panel.current
-  const [values, setValues] = useState<PolicyInput>(
-    current
-      ? {
-          content_pt: current.content_pt,
-          content_en: current.content_en,
-          changes_pt: '',
-          changes_en: '',
-        }
-      : EMPTY_POLICY,
-  )
-  const [language, setLanguage] = useState<'pt' | 'en'>('pt')
-  const [preview, setPreview] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [busy, setBusy] = useState(false)
-  const [reading, setReading] = useState<number | null>(null)
-  const nextVersion = (current?.version ?? 0) + 1
-  const set = (field: keyof PolicyInput) => (value: string) =>
-    setValues((v) => ({ ...v, [field]: value }))
-
-  function validate(): boolean {
-    const found: Record<string, string> = {}
-    const required: (keyof PolicyInput)[] = current
-      ? ['content_pt', 'content_en', 'changes_pt', 'changes_en']
-      : ['content_pt', 'content_en']
-    for (const field of required) if (!values[field].trim()) found[field] = t('validation.required')
-    showErrors(found)
-    return Object.keys(found).length === 0
-  }
-
-  /** Shows the errors and switches to the language of the first one. */
-  function showErrors(found: Record<string, string>) {
-    setErrors(found)
-    if (found.content_pt || found.changes_pt) setLanguage('pt')
-    else if (found.content_en || found.changes_en) setLanguage('en')
-  }
-
-  async function publish() {
-    setBusy(true)
-    try {
-      await privacyApi.publish(libraryId, values)
-      notifications.show({
-        color: 'green',
-        message: t('privacy.policy.published', { version: nextVersion }),
-      })
-      setConfirming(false)
-      onPublished()
-    } catch (err) {
-      setConfirming(false)
-      if (err instanceof ApiError) showErrors(err.fieldErrors)
-      notifications.show({
-        color: 'red',
-        message: err instanceof ApiError ? err.message : t('errors.unexpected'),
-      })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const content = language === 'pt' ? 'content_pt' : 'content_en'
-  const changes = language === 'pt' ? 'changes_pt' : 'changes_en'
-
+  const formatted = (n: number) => new Intl.NumberFormat(i18n.language).format(n)
   return (
     <Stack>
+      {data.can_edit ? <DpoForm initial={data.dpo} /> : <DpoView dpo={data.dpo} />}
       <Card withBorder>
-        <Stack>
-          <Group justify="space-between" align="flex-start">
-            <div>
-              <Title order={3}>{t('privacy.policy.title')}</Title>
-              <Text size="sm" c="dimmed" maw={680}>
-                {t('privacy.policy.hint')}
-              </Text>
-            </div>
-            {current ? (
-              <Stack gap={4} align="flex-end">
-                <Badge color="green" variant="light" size="lg">
-                  {t('privacy.policy.inForce', {
-                    version: current.version,
-                    date: fullDate(current.published_at, i18n.language),
-                  })}
-                </Badge>
-                <Text size="xs" c="dimmed">
-                  {t('privacy.policy.acceptedBy', {
-                    count: panel.accepted_by,
-                    total: panel.members,
-                  })}
-                </Text>
-              </Stack>
-            ) : (
-              <Badge color="yellow" variant="light" size="lg">
-                {t('privacy.policy.none')}
-              </Badge>
-            )}
-          </Group>
-          <SegmentedControl
-            value={language}
-            onChange={(value) => setLanguage(value as 'pt' | 'en')}
-            data={[
-              { value: 'pt', label: t('privacy.policy.portuguese') },
-              { value: 'en', label: t('privacy.policy.english') },
-            ]}
-            style={{ alignSelf: 'flex-start' }}
-          />
-          {preview ? (
-            <Card withBorder padding="md">
-              <Markdown>{values[content] || t('privacy.policy.emptyPreview')}</Markdown>
-            </Card>
+        <Stack gap="xs">
+          <Title order={3}>{t('privacy.staff.policyTitle')}</Title>
+          {data.policy_version === null ? (
+            <Text size="sm">{t('privacy.staff.noPolicy')}</Text>
           ) : (
-            <Textarea
-              label={t(`privacy.policy.text_${language}`)}
-              description={t('platformLegal.markdownHint')}
-              autosize
-              minRows={10}
-              maxRows={24}
-              value={values[content]}
-              onChange={(e) => set(content)(e.currentTarget.value)}
-              error={errors[content]}
-            />
-          )}
-          {current && (
-            <TextInput
-              label={t(`privacy.policy.changes_${language}`)}
-              description={t('privacy.policy.changesHint')}
-              maxLength={1000}
-              value={values[changes]}
-              onChange={(e) => set(changes)(e.currentTarget.value)}
-              error={errors[changes]}
-            />
-          )}
-          <Group justify="space-between" align="center">
-            <Text size="xs" c="dimmed" style={{ flex: 1, minWidth: 220 }}>
-              {t('privacy.policy.bothLanguages')}
+            <Text size="sm">
+              {t('privacy.staff.policyAccepted', {
+                version: data.policy_version,
+                accepted: formatted(data.accepted_by),
+                members: formatted(data.members),
+              })}
             </Text>
-            <Group gap="xs">
-              <Button variant="default" onClick={() => setPreview((p) => !p)}>
-                {t(preview ? 'privacy.policy.edit' : 'privacy.policy.preview')}
-              </Button>
-              <Button onClick={() => validate() && setConfirming(true)}>
-                {t('privacy.policy.publish', { version: nextVersion })}
-              </Button>
-            </Group>
-          </Group>
+          )}
+          <Text size="sm" c="dimmed">
+            {t(data.can_edit ? 'privacy.staff.policyOwner' : 'privacy.staff.policyManager')}
+          </Text>
         </Stack>
       </Card>
-      {panel.versions.length > 0 && (
-        <Card withBorder>
-          <Stack gap="xs">
-            <Title order={4}>{t('privacy.policy.versions')}</Title>
-            {panel.versions.map((v) => (
-              <Group key={v.version} justify="space-between">
-                <Text size="sm">
-                  {t('privacy.policy.versionLine', {
-                    version: v.version,
-                    date: fullDate(v.published_at, i18n.language),
-                  })}
-                </Text>
-                <Button variant="subtle" size="xs" onClick={() => setReading(v.version)}>
-                  {t('privacy.policy.read')}
-                </Button>
-              </Group>
-            ))}
-          </Stack>
-        </Card>
-      )}
-      <Modal
-        opened={confirming}
-        onClose={() => setConfirming(false)}
-        title={t('privacy.policy.publish', { version: nextVersion })}
-      >
-        <Stack>
-          <Text>{t(current ? 'privacy.policy.confirmNew' : 'privacy.policy.confirmFirst')}</Text>
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => setConfirming(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button loading={busy} onClick={() => void publish()}>
-              {t('privacy.policy.publish', { version: nextVersion })}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
-      <VersionModal libraryId={libraryId} version={reading} onClose={() => setReading(null)} />
     </Stack>
   )
 }
 
-function VersionModal({
-  libraryId,
-  version,
-  onClose,
-}: {
-  libraryId: number
-  version: number | null
-  onClose: () => void
-}) {
+/** Managers see the DPO; only owners change it. */
+function DpoView({ dpo }: { dpo: Dpo | null }) {
   const { t } = useTranslation()
-  const { data, error } = useApiData(
-    () => (version === null ? Promise.resolve(null) : privacyApi.version(libraryId, version)),
-    `${libraryId}/${version ?? ''}`,
-  )
-  const shown = data && data.version === version ? data : null
   return (
-    <Modal
-      opened={version !== null}
-      onClose={onClose}
-      size="lg"
-      title={t('privacy.member.policyLink', { version: version ?? '' })}
-    >
-      {error && !shown ? (
-        <Alert color="red">{t('privacy.loadError')}</Alert>
-      ) : shown ? (
-        <Stack>
-          {shown.changes && (
-            <Alert color="lilac" title={t('privacy.prompt.changes', { version: shown.version })}>
-              {shown.changes}
-            </Alert>
-          )}
-          <Markdown>{shown.content}</Markdown>
-        </Stack>
-      ) : (
-        <Loader />
-      )}
-    </Modal>
+    <Card withBorder>
+      <Stack gap="xs">
+        <Title order={3}>{t('privacy.dpo.title')}</Title>
+        {dpo ? (
+          <DpoContact dpo={dpo} />
+        ) : (
+          <Alert color="yellow">{t('privacy.dpo.missing')}</Alert>
+        )}
+        <Text size="sm" c="dimmed">
+          {t('privacy.dpo.ownerOnly')}
+        </Text>
+      </Stack>
+    </Card>
   )
 }
 
-// --- DPO ------------------------------------------------------------------------------------
-
-function DpoTab({ libraryId }: { libraryId: number }) {
-  const { t } = useTranslation()
-  const { data, error } = useApiData(() => privacyApi.dpo(libraryId), `${libraryId}`)
-  if (error) return <Alert color="red">{t('privacy.loadError')}</Alert>
-  if (!data) return <Loader />
-  return <DpoForm libraryId={libraryId} initial={data.dpo} />
-}
-
-function DpoForm({ libraryId, initial }: { libraryId: number; initial: Dpo | null }) {
+function DpoForm({ initial }: { initial: Dpo | null }) {
   const { t } = useTranslation()
   const [values, setValues] = useState<Dpo>(
     initial
@@ -738,7 +515,7 @@ function DpoForm({ libraryId, initial }: { libraryId: number; initial: Dpo | nul
     if (Object.keys(found).length > 0) return
     setBusy(true)
     try {
-      const result = await privacyApi.saveDpo(libraryId, values)
+      const result = await privacyApi.saveDpo(values)
       setValues({ ...result, phone: result.phone ? formatPhone(result.phone) : '' })
       setSaved(true)
       notifications.show({ color: 'green', message: t('privacy.dpo.saved') })

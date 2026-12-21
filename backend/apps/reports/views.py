@@ -38,7 +38,7 @@ def _member_ids(rows: list[dict]) -> list[int]:
 class Dashboard(ManagementMixin, APIView):
     """The numbers only: no member names, so nothing to log as a personal-data view."""
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         library = self.get_library()
         try:
             period = self.get_period(request)
@@ -51,7 +51,7 @@ class DashboardOverdue(ManagementMixin, APIView):
     """The "Overdue now" table: member names, so opening it is logged as a personal-data view.
     It does not depend on the period, so the screen loads it once, not on every period change."""
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         library = self.get_library()
         rows = overdue_loans(library)
         if rows:
@@ -68,7 +68,7 @@ class DashboardOverdue(ManagementMixin, APIView):
 class DashboardExport(ManagementMixin, APIView):
     """?kind=pdf|xlsx (DRF reserves ?format=), plus the same period parameters."""
 
-    def get(self, request: Request, library_id: int) -> HttpResponse | Response:
+    def get(self, request: Request) -> HttpResponse | Response:
         library = self.get_library()
         kind = request.query_params.get("kind", "pdf")
         if kind not in CONTENT_TYPES:

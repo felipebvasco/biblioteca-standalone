@@ -33,6 +33,12 @@ def make_person(n: int = 0, *, complete: bool = True, **extra) -> User:
 
 
 def make_library(name: str = "Biblioteca Central", cnpj: str = "11222333000181", **extra):
+    """The installation's library (there is only one): created the first time."""
+    existing = Library.objects.first()
+    if existing is not None:
+        # A second library cannot exist: tests about other libraries no longer apply.
+        assert cnpj == existing.cnpj, "This edition has a single library."
+        return existing
     data = {
         "phone": "1133334444",
         "email": "contato@biblioteca.example",

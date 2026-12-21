@@ -12,7 +12,7 @@ from apps.audit.viewer import rows
 from apps.core import mail
 from apps.libraries import branding
 from apps.libraries.cards import ensure_card
-from apps.libraries.models import Library, StaffRole
+from apps.libraries.models import StaffRole
 from apps.libraries.tests.factories import give_role, make_library, make_member, make_person
 
 pytestmark = pytest.mark.django_db
@@ -111,7 +111,7 @@ def image(size=(800, 600), fmt="PNG", mode="RGBA", **save) -> bytes:
 
 def upload(client, library, raw: bytes, name="logo.png"):
     return client.post(
-        reverse("library-branding-logo", args=[library.id]),
+        reverse("library-branding-logo"),
         {"logo": SimpleUploadedFile(name, raw)},
         format="multipart",
     )
@@ -160,7 +160,7 @@ def test_every_color_gets_readable_shades(color) -> None:
 
 def test_manager_saves_name_and_color_and_it_is_audited(library, manager) -> None:
     response = client_for(manager).put(
-        reverse("library-branding", args=[library.id]),
+        reverse("library-branding"),
         {"display_name": "  Central   de Campinas ", "primary_color": "#2f5d8a"},
         format="json",
     )
@@ -185,7 +185,7 @@ def test_manager_saves_name_and_color_and_it_is_audited(library, manager) -> Non
 
     # Saving the same values again records nothing.
     client_for(manager).put(
-        reverse("library-branding", args=[library.id]),
+        reverse("library-branding"),
         {"display_name": "Central de Campinas", "primary_color": "#2F5D8A"},
         format="json",
     )
@@ -197,7 +197,7 @@ def test_reset_to_the_hub_look(library, owner) -> None:
     library.display_name = "Central"
     library.save()
     response = client_for(owner).put(
-        reverse("library-branding", args=[library.id]),
+        reverse("library-branding"),
         {"display_name": "Central", "primary_color": ""},
         format="json",
     )
@@ -209,7 +209,7 @@ def test_reset_to_the_hub_look(library, owner) -> None:
 @pytest.mark.parametrize("color", ["2F5D8A", "#2F5D8", "#GGGGGG", "red", "#2F5D8A00"])
 def test_bad_colors_are_refused(library, manager, color) -> None:
     response = client_for(manager).put(
-        reverse("library-branding", args=[library.id]),
+        reverse("library-branding"),
         {"display_name": "", "primary_color": color},
         format="json",
     )
@@ -219,7 +219,7 @@ def test_bad_colors_are_refused(library, manager, color) -> None:
 
 def test_display_name_limit(library, manager) -> None:
     response = client_for(manager).put(
-        reverse("library-branding", args=[library.id]),
+        reverse("library-branding"),
         {"display_name": "x" * 61, "primary_color": ""},
         format="json",
     )
@@ -234,27 +234,13 @@ def test_only_owners_and_managers_edit(library, role) -> None:
     else:
         make_member(person, library)
     client = client_for(person)
-    url = reverse("library-branding", args=[library.id])
+    url = reverse("library-branding")
     assert client.get(url).status_code == 403
     assert (
         client.put(url, {"display_name": "X", "primary_color": ""}, format="json").status_code
         == 403
     )
     assert upload(client, library, image()).status_code == 403
-
-
-def test_manager_of_another_library_cannot_edit(library) -> None:
-    other = make_library("Outra", cnpj="11444777000161")
-    person = make_person(2)
-    give_role(person, other, StaffRole.MANAGER)
-    response = client_for(person).put(
-        reverse("library-branding", args=[library.id]),
-        {"display_name": "Invadida", "primary_color": "#000000"},
-        format="json",
-    )
-    assert response.status_code == 403
-    library.refresh_from_db()
-    assert library.display_name == ""
 
 
 # --- Logo ------------------------------------------------------------------------------------
@@ -264,7 +250,7 @@ def test_logo_is_resized_reencoded_and_public(library, manager) -> None:
     response = upload(client_for(manager), library, image((2000, 1000)))
     assert response.status_code == 200
     url = response.json()["logo_url"]
-    assert url == f"/api/libraries/{library.id}/logo/?v=1"
+    assert url == "/api/library/logo/?v=1"
 
     public = APIClient().get(url)
     assert public.status_code == 200
@@ -325,38 +311,30 @@ def test_remove_logo(library, manager, django_capture_on_commit_callbacks) -> No
     library.refresh_from_db()
     name = library.logo.name
     with django_capture_on_commit_callbacks(execute=True):
-        response = client.delete(reverse("library-branding-logo", args=[library.id]))
+        response = client.delete(reverse("library-branding-logo"))
     assert response.status_code == 200
     assert response.json()["logo_url"] is None
     library.refresh_from_db()
     assert not library.logo.storage.exists(name)
-    assert APIClient().get(f"/api/libraries/{library.id}/logo/").status_code == 404
+    assert APIClient().get("/api/library/logo/").status_code == 404
     assert AuditEvent.objects.filter(action=Action.LIBRARY_LOGO_REMOVED).count() == 1
     # Removing again changes nothing.
-    client.delete(reverse("library-branding-logo", args=[library.id]))
+    client.delete(reverse("library-branding-logo"))
     assert AuditEvent.objects.filter(action=Action.LIBRARY_LOGO_REMOVED).count() == 1
-
-
-def test_suspended_library_logo_is_hidden(library, manager) -> None:
-    upload(client_for(manager), library, image())
-    Library.objects.filter(pk=library.pk).update(is_active=False)
-    assert APIClient().get(f"/api/libraries/{library.id}/logo/").status_code == 404
 
 
 # --- Where it shows --------------------------------------------------------------------------
 
 
-def test_me_carries_each_librarys_branding(library, manager) -> None:
+def test_library_page_carries_the_branding(library, manager) -> None:
     library.primary_color = "#2F5D8A"
     library.display_name = "Central"
     library.save()
-    member = make_person(3)
-    make_member(member, library)
-    me = client_for(member).get("/api/auth/me/").json()
-    assert me["memberships"][0]["branding"]["name"] == "Central"
-    assert me["memberships"][0]["branding"]["palette"]["shades"][6] == "#2F5D8A"
-    staff = client_for(manager).get("/api/auth/me/").json()
-    assert staff["staff_roles"][0]["branding"]["primary_color"] == "#2F5D8A"
+    # Everyone, also before logging in, gets the look with the library's public data.
+    page = APIClient().get(reverse("library-detail")).json()
+    assert page["branding"]["name"] == "Central"
+    assert page["branding"]["palette"]["shades"][6] == "#2F5D8A"
+    assert page["branding"]["primary_color"] == "#2F5D8A"
 
 
 def test_card_pdf_and_reports_use_the_branding(library, manager) -> None:
@@ -369,16 +347,13 @@ def test_card_pdf_and_reports_use_the_branding(library, manager) -> None:
     make_member(member, library)
     ensure_card(member, library)
 
-    card = client_for(member).get(reverse("my-card-pdf", args=[library.id]))
+    card = client_for(member).get(reverse("my-card-pdf"))
     assert card.status_code == 200 and card.content.startswith(b"%PDF")
-    cards = client_for(member).get(reverse("my-cards")).json()["cards"]
-    assert cards[0]["library_name"] == "Central de Campinas"
-    staff_me = client_for(manager).get("/api/auth/me/").json()
-    # Pages show this name: the display name once set.
-    assert staff_me["staff_roles"][0]["library_name"] == "Central de Campinas"
-    assert cards[0]["branding"]["logo_url"].startswith(f"/api/libraries/{library.id}/logo/")
+    card_data = client_for(member).get(reverse("my-card")).json()["card"]
+    assert card_data["library_name"] == "Central de Campinas"
+    assert card_data["branding"]["logo_url"].startswith("/api/library/logo/")
 
-    report = client_for(manager).get(reverse("dashboard-export", args=[library.id]) + "?kind=pdf")
+    report = client_for(manager).get(reverse("dashboard-export") + "?kind=pdf")
     assert report.status_code == 200 and report.content.startswith(b"%PDF")
 
 
@@ -395,8 +370,11 @@ def test_library_emails_use_its_header(library) -> None:
     assert ">Central</td>" in html
     assert "Central" in django_mail.outbox[-1].body
 
-    plain = make_library("Sem cor", cnpj="11444777000161")
-    mail.send("b@example.com", "Oi", "accounts/emails/photo_added_guardian.txt", {}, library=plain)
+    library.primary_color = ""
+    library.save()
+    mail.send(
+        "b@example.com", "Oi", "accounts/emails/photo_added_guardian.txt", {}, library=library
+    )
     html = django_mail.outbox[-1].alternatives[0][0]
     assert "background:#2b2d42" in html
 
@@ -408,8 +386,8 @@ def test_library_email_shows_the_logo(library, manager) -> None:
         "a@example.com", "Oi", "accounts/emails/photo_added_guardian.txt", {}, library=library
     )
     html = django_mail.outbox[-1].alternatives[0][0]
-    assert f"/api/libraries/{library.id}/logo/?v=1" in html
-    assert "http" in html.split(f"/api/libraries/{library.id}/logo/")[0][-60:]
+    assert "/api/library/logo/?v=1" in html
+    assert "http" in html.split("/api/library/logo/")[0][-60:]
 
 
 # --- Review follow-ups -----------------------------------------------------------------------
@@ -422,7 +400,7 @@ def test_saving_works_outside_a_test_transaction() -> None:
     person = make_person(1)
     give_role(person, library, StaffRole.MANAGER)
     response = client_for(person).put(
-        reverse("library-branding", args=[library.id]),
+        reverse("library-branding"),
         {"display_name": "Central", "primary_color": "#2F5D8A"},
         format="json",
     )
@@ -434,7 +412,7 @@ def test_reset_keeps_the_name(library, owner) -> None:
     library.display_name = "Central"
     library.save()
     response = client_for(owner).put(
-        reverse("library-branding", args=[library.id]), {"primary_color": ""}, format="json"
+        reverse("library-branding"), {"primary_color": ""}, format="json"
     )
     assert response.status_code == 200
     library.refresh_from_db()
@@ -453,9 +431,7 @@ def test_webp_and_exact_minimum_are_accepted(library, manager) -> None:
 
 
 def test_missing_upload_has_a_code(library, manager) -> None:
-    response = client_for(manager).post(
-        reverse("library-branding-logo", args=[library.id]), {}, format="multipart"
-    )
+    response = client_for(manager).post(reverse("library-branding-logo"), {}, format="multipart")
     assert response.status_code == 400 and response.json()["code"] == "logo_required"
 
 
@@ -478,16 +454,10 @@ def test_rotation_is_applied_and_color_profile_dropped(library, manager) -> None
 
 def test_logo_cache_depends_on_the_version(library, manager) -> None:
     upload(client_for(manager), library, image())
-    current = APIClient().get(f"/api/libraries/{library.id}/logo/?v=1")
+    current = APIClient().get("/api/library/logo/?v=1")
     assert "immutable" in current["Cache-Control"]
-    old = APIClient().get(f"/api/libraries/{library.id}/logo/?v=0")
+    old = APIClient().get("/api/library/logo/?v=0")
     assert "no-cache" in old["Cache-Control"]
-
-
-def test_suspended_library_branding_is_not_editable(library, manager) -> None:
-    Library.objects.filter(pk=library.pk).update(is_active=False)
-    response = client_for(manager).get(reverse("library-branding", args=[library.id]))
-    assert response.status_code in (403, 404)
 
 
 def test_pdfs_survive_a_missing_logo_file_and_long_names(library, manager) -> None:
@@ -501,15 +471,13 @@ def test_pdfs_survive_a_missing_logo_file_and_long_names(library, manager) -> No
     member = make_person(4)
     make_member(member, library)
     ensure_card(member, library)
-    assert client_for(member).get(reverse("my-card-pdf", args=[library.id])).status_code == 200
+    assert client_for(member).get(reverse("my-card-pdf")).status_code == 200
 
     library.logo.storage.delete(library.logo.name)
-    assert client_for(member).get(reverse("my-card-pdf", args=[library.id])).status_code == 200
-    report = client_for(manager).get(reverse("dashboard-export", args=[library.id]) + "?kind=pdf")
+    assert client_for(member).get(reverse("my-card-pdf")).status_code == 200
+    report = client_for(manager).get(reverse("dashboard-export") + "?kind=pdf")
     assert report.status_code == 200
-    loans_pdf = client_for(manager).get(
-        reverse("library-loans-export", args=[library.id]) + "?kind=pdf"
-    )
+    loans_pdf = client_for(manager).get(reverse("library-loans-export") + "?kind=pdf")
     assert loans_pdf.status_code == 200 and loans_pdf.content.startswith(b"%PDF")
 
     from reportlab.pdfbase.pdfmetrics import stringWidth

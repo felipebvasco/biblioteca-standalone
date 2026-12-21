@@ -1,7 +1,8 @@
 """Reading the audit log in the app: filters, categories and readable rows.
 
-Owners and managers see their library's events. The platform admin sees platform events only
-(libraries, legal documents, the admins' own access), never library members' data.
+Owners see every event, including people's own account and security events and Administração
+changes (the library is the controller and answers for them). Managers see the library's
+operations: every category except "account" and "administration".
 Labels come out in the active language (the request's Accept-Language).
 """
 
@@ -38,22 +39,45 @@ CATEGORIES: dict[str, tuple[str, ...]] = {
         "library.membership_",
         "library.staff_",
         "library.card_regenerated",
-        "accounts.photo_",
+        "accounts.photo_removed",
     ),
-    "privacy": ("privacy.",),
+    "privacy": (
+        "privacy.personal_data_viewed",
+        "privacy.request_",
+        "privacy.guardian_removed",
+        # The privacy policy (a legal document) and the DPO: managers handle data requests,
+        # so they see these too, although only owners make them.
+        "legal.document_published",
+        "privacy.dpo_updated",
+    ),
     "settings": (
         "loans.settings_updated",
         "loans.profile_",
         "libraries.",
-        "library.created",
-        "library.updated",
         "library.branding_updated",
         "library.logo_",
-        "library.suspended",
-        "library.reactivated",
     ),
     "management": ("reports.", "audit."),
+    # Owners only: people's own account and security events...
+    "account": (
+        "auth.",
+        "legal.consent_accepted",
+        "accounts.photo_added",
+        "privacy.profile_updated",
+        "privacy.email_change",
+        "privacy.data_exported",
+        "privacy.deletion_",
+        "privacy.account_anonymized",
+    ),
+    # ...and the installation's settings (Administração).
+    "administration": (
+        "library.created",
+        "library.updated",
+        "admin.",
+        "setup.",
+    ),
 }
+OWNER_ONLY_CATEGORIES = frozenset({"account", "administration"})
 
 LOAN_FILTERS = ("all", "active", "requested", "soon", "overdue")
 
@@ -67,9 +91,8 @@ def category_label(key: str) -> str:
         "privacy": _("Personal data and privacy"),
         "settings": _("Settings and opening hours"),
         "management": _("Reports and audit"),
-        "libraries": _("Libraries"),
-        "legal": _("Terms and privacy"),
-        "access": _("Platform admins' access"),
+        "account": _("Accounts and security"),
+        "administration": _("Administration"),
     }[key]
 
 
@@ -91,60 +114,19 @@ def _category_q(key: str) -> Q:
     return match
 
 
-# Actions recorded with no library (a person's own account): never in a library's log, so
-# never offered in its filter. Photo removal is recorded with a library when staff do it.
-ACCOUNT_ACTIONS = frozenset(
-    {
-        Action.ACCOUNT_ANONYMIZED,
-        Action.DATA_EXPORTED,
-        Action.DELETION_CANCELLED,
-        Action.DELETION_REQUESTED,
-        Action.EMAIL_CHANGED,
-        Action.EMAIL_CHANGE_REQUESTED,
-        Action.GUARDIAN_REMOVED,
-        Action.PHOTO_ADDED,
-        Action.PROFILE_UPDATED,
-    }
-)
-
-PLATFORM_CATEGORIES: dict[str, Q] = {
-    # Library lifecycle is only ever done by platform admins: no condition on the actor, so the
-    # history stays if an admin account is removed. Of the staff added, only first owners
-    # (added by an admin when creating the library; older records: an owner added by an admin).
-    "libraries": Q(
-        action__in=(
-            Action.LIBRARY_CREATED,
-            Action.LIBRARY_UPDATED,
-            Action.LIBRARY_SUSPENDED,
-            Action.LIBRARY_REACTIVATED,
-        )
-    )
-    | Q(action=Action.STAFF_ADDED, metadata__first_owner=True)
-    | Q(action=Action.STAFF_ADDED, metadata__role="owner", actor__is_superuser=True),
-    "legal": Q(action=Action.LEGAL_DOCUMENT_PUBLISHED),
-    "access": Q(
-        action__in=(Action.LOGIN, Action.LOGOUT, Action.PASSWORD_CHANGED, Action.AUDIT_VIEWED),
-        actor__is_superuser=True,
-        library__isnull=True,
-    ),
-}
+def visible_categories(owner: bool) -> list[str]:
+    return [key for key in CATEGORIES if owner or key not in OWNER_ONLY_CATEGORIES]
 
 
-def filter_options(platform: bool = False) -> list[dict]:
+def filter_options(owner: bool = True) -> list[dict]:
     """Categories with their actions, for the filter menus (in the request's language)."""
-    if platform:
-        return [
-            {"value": key, "label": category_label(key), "actions": []}
-            for key in PLATFORM_CATEGORIES
-        ]
+    keys = visible_categories(owner)
     grouped: dict[str, list[dict]] = defaultdict(list)
     for value, label in Action.choices:
         key = category_of(value)
-        if key and value not in ACCOUNT_ACTIONS:
+        if key in keys:
             grouped[key].append({"value": value, "label": str(label)})
-    return [
-        {"value": key, "label": category_label(key), "actions": grouped[key]} for key in CATEGORIES
-    ]
+    return [{"value": key, "label": category_label(key), "actions": grouped[key]} for key in keys]
 
 
 class FilterError(ValueError):
@@ -171,38 +153,28 @@ def _bounds(params) -> tuple[datetime, datetime]:
     )
 
 
-def library_events(library, params) -> QuerySet[AuditEvent]:
+def library_events(library, params, *, owner: bool = True) -> QuerySet[AuditEvent]:
     start, end = _bounds(params)
+    # A person's own account events are recorded with no library: they are the library's too.
     events = AuditEvent.objects.filter(
-        library=library, created_at__gte=start, created_at__lt=end
+        Q(library=library) | Q(library__isnull=True), created_at__gte=start, created_at__lt=end
     ).select_related("actor")
+    keys = visible_categories(owner)
+    if not owner:
+        allowed = Q()
+        for key in keys:
+            allowed |= _category_q(key)
+        events = events.filter(allowed)
     category = params.get("category", "")
-    if category in CATEGORIES:
+    if category in keys:
         events = events.filter(_category_q(category))
     action = params.get("action", "")
-    if action in Action.values:
+    if action in Action.values and category_of(action) in keys:
         events = events.filter(action=action)
     person = params.get("person", "").strip()
     if person:
-        # Platform admins are not named to libraries: their rows never match a name search.
-        events = events.filter(actor__full_name__icontains=person, actor__is_superuser=False)
+        events = events.filter(actor__full_name__icontains=person)
     return events.order_by("-created_at", "-id")
-
-
-def platform_events(params) -> QuerySet[AuditEvent]:
-    start, end = _bounds(params)
-    category = params.get("category", "")
-    if category in PLATFORM_CATEGORIES:
-        match = PLATFORM_CATEGORIES[category]
-    else:
-        match = Q()
-        for q in PLATFORM_CATEGORIES.values():
-            match |= q
-    return (
-        AuditEvent.objects.filter(match, created_at__gte=start, created_at__lt=end)
-        .select_related("actor", "library")
-        .order_by("-created_at", "-id")
-    )
 
 
 # --- Names of what events are about (batched) -------------------------------------------------
@@ -226,7 +198,7 @@ def _copy_label(copy) -> str:
     return f"{_item(copy.book, copy.issue)} · {_('reg. no.')} {_tombo(copy.registration_number)}"
 
 
-def _target_lookups(platform: bool) -> dict:
+def _target_lookups() -> dict:
     from apps.accounts.models import User
     from apps.catalog.models import Book, Copy, Issue, Magazine
     from apps.fines.models import Fine
@@ -241,7 +213,7 @@ def _target_lookups(platform: bool) -> dict:
         SpecialDay,
     )
     from apps.loans.models import Loan, LoanRuleProfile, Reservation
-    from apps.privacy.models import DataProtectionOfficer, DataRequest, LibraryPolicy
+    from apps.privacy.models import DataProtectionOfficer, DataRequest
 
     def users_of(model):
         return lambda ids: {
@@ -259,8 +231,6 @@ def _target_lookups(platform: bool) -> dict:
             for doc in LegalDocument.objects.filter(pk__in=ids)
         },
     }
-    if platform:  # nothing about members
-        return lookups
     return lookups | {
         "accounts.user": lambda ids: dict(
             User.objects.filter(pk__in=ids).values_list("pk", "full_name")
@@ -309,21 +279,17 @@ def _target_lookups(platform: bool) -> dict:
             r.pk: f"{r.get_kind_display()} · {r.member.full_name}"
             for r in DataRequest.objects.filter(pk__in=ids).select_related("member")
         },
-        "privacy.librarypolicy": lambda ids: {
-            p.pk: f"{_('Library privacy policy')} · {_('version')} {p.version}"
-            for p in LibraryPolicy.objects.filter(pk__in=ids)
-        },
         "privacy.dataprotectionofficer": lambda ids: dict(
             DataProtectionOfficer.objects.filter(pk__in=ids).values_list("pk", "name")
         ),
     }
 
 
-def describe_targets(events: list[AuditEvent], platform: bool = False) -> dict[tuple, str]:
+def describe_targets(events: list[AuditEvent]) -> dict[tuple, str]:
     """A short label per (target_type, target_id), one query per target type. Records that no
     longer exist get no label."""
     labels: dict[tuple, str] = {}
-    for target_type, lookup in _target_lookups(platform).items():
+    for target_type, lookup in _target_lookups().items():
         ids = _ids(events, target_type)
         if ids:
             for pk, label in lookup(ids).items():
@@ -395,6 +361,13 @@ def _choice(choices, value) -> str:
         return str(choices(value).label)
     except ValueError:
         return str(value)
+
+
+def _cpf(value) -> str:
+    text = "".join(c for c in str(value or "") if c.isdigit())
+    if len(text) == 11:
+        return f"{text[:3]}.{text[3:6]}.{text[6:9]}-{text[9:]}"
+    return text or "—"
 
 
 def _card(number) -> str:
@@ -500,18 +473,21 @@ KEY_ORDER = (
     "requests_cancelled", "lines_cancelled", "books", "magazines",
     "copies", "numbers", "fields", "changes", "loan",
     "guardian_authorized_in_person", "consent", "ends_on",
-    "old_number", "new_number", "first_owner", "request_kind", "status", "policy_version",
+    "old_number", "new_number", "request_kind", "status", "policy_version",
     "filters",
 )  # fmt: skip
-HANDLED_KEYS = frozenset(KEY_ORDER)
-# Recorded only with no library (never shown to a library), or never shown at all.
-UNSHOWN_KEYS = frozenset({"attempted_cpf", "documents", "kind", "version"})
+HANDLED_KEYS = frozenset(
+    {*KEY_ORDER, "attempted_cpf", "documents", "kind", "version", "command_line", "turned_18"}
+)
+# Never shown.
+UNSHOWN_KEYS: frozenset[str] = frozenset()
 
 
 def details(event: AuditEvent, names: dict[int, str]) -> list[dict]:
     """The event's metadata as labelled lines; each carries a shorter value for the table."""
     from apps.catalog.models import CopyCondition
     from apps.fines.models import FineReason, PaymentMethod
+    from apps.legal.models import DocumentKind
     from apps.libraries.models import StaffRole
     from apps.loans.exports import filter_label
     from apps.privacy.models import RequestKind
@@ -601,10 +577,30 @@ def details(event: AuditEvent, names: dict[int, str]) -> list[dict]:
             add(_("Guardian authorized in person"), _yes_no(value))
         elif key == "consent":
             add(_("Consent given"), _yes_no(value))
+        elif key == "attempted_cpf":
+            # Failed logins and lockouts (owners only): the CPF that was typed.
+            add(_("CPF typed"), _cpf(value), bare=False)
+        elif key == "documents" and isinstance(value, list):
+            add(
+                _("Documents"),
+                ", ".join(
+                    f"{_choice(DocumentKind, d.get('kind'))} · {_('version')} {d.get('version')}"
+                    for d in value
+                    if isinstance(d, dict)
+                ),
+            )
+        elif key == "kind" and event.action == Action.LEGAL_DOCUMENT_PUBLISHED:
+            add(_("Document"), _choice(DocumentKind, value), bare=True)
+        elif key == "version":
+            add(_("Version"), str(value))
+        elif key == "turned_18":
+            add(_("Automatic"), _("turned 18 while waiting for approval"), bare=True)
+        elif key == "command_line":
+            add(_("Done on the server"), _("command line"), bare=True)
         elif key == "ends_on":
             add(_("Blocked until"), _day(value) if value else _("until lifted"))
         elif (
-            key in ("old_number", "new_number", "for_holiday", "first_owner")
+            key in ("old_number", "new_number", "for_holiday")
             or (key in ("start", "end") and event.action == Action.REPORT_EXPORTED)
             or (special_day and key in ("opens", "closes", "date", "end_date"))
         ):
@@ -679,36 +675,6 @@ def _field_value(field: str, value) -> str:
     return _value(value)
 
 
-def _platform_details(event: AuditEvent) -> list[dict]:
-    """Platform events carry only kind, version, role, or a library's own data (field names,
-    and for edits the values before and after): no member data."""
-    from apps.legal.models import DocumentKind
-    from apps.libraries.models import Library, StaffRole
-
-    meta = event.metadata
-    lines = []
-    if "role" in meta:
-        lines.append((_("Role"), _choice(StaffRole, meta["role"])))
-    if "kind" in meta:
-        lines.append((_("Document"), _choice(DocumentKind, meta["kind"])))
-    if "version" in meta:
-        lines.append((_("Version"), str(meta["version"])))
-    if "fields" in meta:  # older records: names only
-        lines.append((_("Fields"), ", ".join(_field_name(Library, f) for f in meta["fields"])))
-    for field, pair in (meta.get("changes") or {}).items():
-        before, after = pair if isinstance(pair, list) and len(pair) == 2 else (None, pair)
-        lines.append(
-            (
-                _field_name(Library, field),
-                f"{_field_value(field, before)} → {_field_value(field, after)}",
-            )
-        )
-    return [
-        {"label": str(label), "value": value, "short": f"{label}: {value}"}
-        for label, value in lines
-    ]
-
-
 def browser(user_agent: str) -> str:
     """'Firefox · Linux' from a user agent; '' when it is not recognised."""
     agent = user_agent or ""
@@ -731,26 +697,18 @@ def browser(user_agent: str) -> str:
     return " · ".join(part for part in (name, system) if part)
 
 
-def rows(events: list[AuditEvent], *, library=None) -> list[dict]:
-    """Events as the viewer shows them. With no library it is the platform view, which never
-    names members: its events are about libraries, their first owners and legal documents."""
-    platform = library is None
-    targets = describe_targets(events, platform=platform)
-    names = {} if platform else people_names(events)
-    roles = {} if platform else actor_roles(library, events)
+def rows(events: list[AuditEvent], *, library) -> list[dict]:
+    """Events as the viewer shows them."""
+    targets = describe_targets(events)
+    names = people_names(events)
+    roles = actor_roles(library, events)
     result = []
     for event in events:
         actor = event.actor
         who = None
-        # Platform staff are not the library's people: a library sees "Platform administration",
-        # not the admin's name, IP or browser.
-        hidden_admin = not platform and actor is not None and actor.is_superuser
-        if hidden_admin:
-            who = {"id": None, "name": _("Platform administration"), "role": "platform_admin"}
-        elif actor is not None:
-            role = "platform_admin" if actor.is_superuser else roles.get(actor.pk, "")
-            who = {"id": actor.pk, "name": actor.full_name, "role": role}
-        lines = _platform_details(event) if platform else details(event, names)
+        if actor is not None:
+            who = {"id": actor.pk, "name": actor.full_name, "role": roles.get(actor.pk, "")}
+        lines = details(event, names)
         known = event.action in Action.values
         result.append(
             {
@@ -760,12 +718,11 @@ def rows(events: list[AuditEvent], *, library=None) -> list[dict]:
                 "action": event.action,
                 "action_label": str(Action(event.action).label) if known else event.action,
                 "category": category_of(event.action),
-                "library": event.library.name if platform and event.library_id else None,
                 "target": targets.get((event.target_type, event.target_id), ""),
                 "summary": " · ".join(line["short"] for line in lines[:3]),
                 "details": [{"label": line["label"], "value": line["value"]} for line in lines],
-                "ip": "" if hidden_admin else event.ip_address or "",
-                "browser": "" if hidden_admin else browser(event.user_agent),
+                "ip": event.ip_address or "",
+                "browser": browser(event.user_agent),
             }
         )
     return result

@@ -28,12 +28,10 @@ type Action = 'confirm' | 'pay' | 'waive'
 /** A fine for staff, with what can be done next: confirm an online payment, register a
  * payment at the counter, or waive it (with a reason, kept in the audit log). */
 export function StaffFineRow({
-  libraryId,
   fine,
   showMember,
   onDone,
 }: {
-  libraryId: number
   fine: StaffFine
   showMember: boolean
   onDone: () => void
@@ -58,9 +56,9 @@ export function StaffFineRow({
     setBusy(true)
     setError(null)
     try {
-      if (action === 'confirm') await finesApi.confirm(libraryId, fine.id)
-      else if (action === 'pay') await finesApi.pay(libraryId, fine.id, method)
-      else await finesApi.waive(libraryId, fine.id, reason.trim())
+      if (action === 'confirm') await finesApi.confirm(fine.id)
+      else if (action === 'pay') await finesApi.pay(fine.id, method)
+      else await finesApi.waive(fine.id, reason.trim())
       notifications.show({ color: 'green', message: t(`fines.done.${action}`) })
       setAction(null)
       onDone()

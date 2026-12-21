@@ -18,10 +18,9 @@ import { useApiData } from '../hooks/useApiData'
 import { shortDate } from '../utils/dates'
 import { DueCountdown } from './DueCountdown'
 import { ClockIcon } from './icons'
-import { JoinLibrary } from './JoinLibrary'
+import { BecomeMember } from './BecomeMember'
 
 interface Props {
-  libraryId: number
   /** What a request asks for: the book or the magazine issue. */
   request: () => Promise<Loan>
   myLoan: MyLoan | null | undefined
@@ -44,7 +43,6 @@ interface Props {
  * free, the member joins the waiting line instead and sees their place in it.
  */
 export function BorrowPanel({
-  libraryId,
   request,
   myLoan,
   reserve,
@@ -61,10 +59,10 @@ export function BorrowPanel({
   const [confirming, setConfirming] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [busy, setBusy] = useState(false)
-  const isMember = user?.memberships.some((m) => m.library_id === libraryId) ?? false
+  const isMember = user?.membership.status === 'member'
   const { data: general } = useApiData(
-    () => (confirming ? loansApi.settings(libraryId) : Promise.resolve(null)),
-    `${libraryId}/${confirming}`,
+    () => (confirming ? loansApi.settings() : Promise.resolve(null)),
+    `${confirming}`,
   )
   // The general rule with this item's differences (e.g. a 3-day loan).
   const rules = general && {
@@ -173,7 +171,7 @@ export function BorrowPanel({
   }
 
   if (!isMember) {
-    return <JoinLibrary libraryId={libraryId} variant={compact ? 'card' : 'page'} />
+    return <BecomeMember variant={compact ? 'card' : 'page'} />
   }
 
   const joining = available === 0

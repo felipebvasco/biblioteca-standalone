@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import App from '../App'
-import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render'
+import {
+  LIBRARY,
+  MARIA,
+  mockApi,
+  renderWithProviders,
+  requestBody,
+  staffUser,
+} from '../test/render'
 import { palette } from '../utils/palette'
 
 const HEALTH = { body: { status: 'ok', database: 'ok' } }
@@ -12,24 +19,13 @@ const BLUE_LOOK = {
   name: 'Central de Campinas',
   primary_color: '#2F5D8A',
   palette: palette('#2F5D8A'),
-  logo_url: '/api/libraries/2/logo/?v=1',
+  logo_url: '/api/library/logo/?v=1',
 }
 
-function manager(branding: object = HUB_LOOK) {
-  return {
-    ...MARIA,
-    staff_roles: [
-      {
-        library_id: 2,
-        library_name: 'Central',
-        branding,
-        role: 'manager',
-        pending_requests: 0,
-        open_privacy_requests: 0,
-      },
-    ],
-  }
-}
+const manager = () => staffUser('manager')
+
+/** The library's public page, with its look (the header and colors follow it). */
+const library = (branding: object = HUB_LOOK) => ({ body: { ...LIBRARY, branding } })
 
 const ADMIN = {
   ...HUB_LOOK,
@@ -42,12 +38,12 @@ describe('Identidade visual', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: manager() },
-      'GET /api/libraries/2/branding/': { body: ADMIN },
-      'PUT /api/libraries/2/branding/': {
+      'GET /api/library/branding/': { body: ADMIN },
+      'PUT /api/library/branding/': {
         body: { ...ADMIN, display_name: 'Central de Campinas', primary_color: '#F2D35B' },
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/settings?tab=branding' })
+    renderWithProviders(<App />, { route: '/staff/settings?tab=branding' })
 
     expect(await screen.findByText('Nome e logo')).toBeInTheDocument()
     const save = screen.getByRole('button', { name: 'Salvar identidade' })
@@ -71,7 +67,7 @@ describe('Identidade visual', () => {
     )
     await user.click(save)
     expect(await screen.findByText('Identidade visual salva.')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'PUT /api/libraries/2/branding/')).toEqual({
+    expect(requestBody(fetchMock, 'PUT /api/library/branding/')).toEqual({
       display_name: 'Central de Campinas',
       primary_color: '#F2D35B',
     })
@@ -81,9 +77,9 @@ describe('Identidade visual', () => {
     const user = userEvent.setup()
     mockApi({
       'GET /api/auth/me/': { body: manager() },
-      'GET /api/libraries/2/branding/': { body: ADMIN },
+      'GET /api/library/branding/': { body: ADMIN },
     })
-    renderWithProviders(<App />, { route: '/library/2/settings?tab=branding' })
+    renderWithProviders(<App />, { route: '/staff/settings?tab=branding' })
     const hex = await screen.findByRole('textbox', { name: 'Cor (hex)' })
     await user.clear(hex)
     await user.type(hex, '#123')
@@ -100,10 +96,10 @@ describe('Identidade visual', () => {
     const user = userEvent.setup({ applyAccept: false })
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: manager() },
-      'GET /api/libraries/2/branding/': { body: ADMIN },
+      'GET /api/library/branding/': { body: ADMIN },
     })
     const { container } = renderWithProviders(<App />, {
-      route: '/library/2/settings?tab=branding',
+      route: '/staff/settings?tab=branding',
     })
     await screen.findByText('Nome e logo')
     const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
@@ -121,13 +117,14 @@ describe('Identidade visual', () => {
     const user = userEvent.setup()
     const saved = { ...ADMIN, ...BLUE_LOOK, display_name: 'Central de Campinas' }
     const fetchMock = mockApi({
-      'GET /api/auth/me/': { body: manager(BLUE_LOOK) },
-      'GET /api/libraries/2/branding/': { body: saved },
-      'POST /api/libraries/2/branding/logo/': { body: saved },
-      'PUT /api/libraries/2/branding/': { body: { ...saved, primary_color: null, palette: null } },
+      'GET /api/auth/me/': { body: manager() },
+      'GET /api/library/': library(BLUE_LOOK),
+      'GET /api/library/branding/': { body: saved },
+      'POST /api/library/branding/logo/': { body: saved },
+      'PUT /api/library/branding/': { body: { ...saved, primary_color: null, palette: null } },
     })
     const { container } = renderWithProviders(<App />, {
-      route: '/library/2/settings?tab=branding',
+      route: '/staff/settings?tab=branding',
     })
     await screen.findByText('Nome e logo')
     const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
@@ -140,7 +137,7 @@ describe('Identidade visual', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Voltar à identidade do Hub?' })
     await user.click(within(dialog).getByRole('button', { name: 'Voltar ao padrão do Hub' }))
     expect(await screen.findByText('Identidade visual salva.')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'PUT /api/libraries/2/branding/')).toEqual({
+    expect(requestBody(fetchMock, 'PUT /api/library/branding/')).toEqual({
       display_name: 'Central de Campinas',
       primary_color: '',
     })
@@ -148,7 +145,8 @@ describe('Identidade visual', () => {
 
   it("paints the app with the active library's color and logo", async () => {
     mockApi({
-      'GET /api/auth/me/': { body: manager(BLUE_LOOK) },
+      'GET /api/auth/me/': { body: manager() },
+      'GET /api/library/': library(BLUE_LOOK),
       'GET /api/health/': HEALTH,
     })
     const { container } = renderWithProviders(<App />, { route: '/' })
@@ -167,10 +165,9 @@ describe('Identidade visual', () => {
   })
 
   it('hides the branding tab content from workers (route guard)', async () => {
-    const worker = manager()
-    worker.staff_roles[0].role = 'worker'
+    const worker = staffUser('worker')
     mockApi({ 'GET /api/auth/me/': { body: worker }, 'GET /api/health/': HEALTH })
-    renderWithProviders(<App />, { route: '/library/2/settings?tab=branding' })
+    renderWithProviders(<App />, { route: '/staff/settings?tab=branding' })
     expect(await screen.findByText('Página não encontrada')).toBeInTheDocument()
     expect(screen.queryByText('Nome e logo')).not.toBeInTheDocument()
   })
@@ -179,11 +176,12 @@ describe('Identidade visual', () => {
     const user = userEvent.setup()
     const saved = { ...ADMIN, ...BLUE_LOOK, display_name: 'Central de Campinas', logo_url: null }
     const fetchMock = mockApi({
-      'GET /api/auth/me/': { body: manager({ ...BLUE_LOOK, logo_url: null }) },
-      'GET /api/libraries/2/branding/': { body: saved },
-      'PUT /api/libraries/2/branding/': { body: { ...saved, primary_color: null, palette: null } },
+      'GET /api/auth/me/': { body: manager() },
+      'GET /api/library/': library({ ...BLUE_LOOK, logo_url: null }),
+      'GET /api/library/branding/': { body: saved },
+      'PUT /api/library/branding/': { body: { ...saved, primary_color: null, palette: null } },
     })
-    renderWithProviders(<App />, { route: '/library/2/settings?tab=branding' })
+    renderWithProviders(<App />, { route: '/staff/settings?tab=branding' })
     const nameBox = await screen.findByRole('textbox', { name: 'Nome de exibição' })
     await user.clear(nameBox)
     await user.type(nameBox, 'Outro nome')
@@ -191,7 +189,7 @@ describe('Identidade visual', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Voltar à identidade do Hub?' })
     await user.click(within(dialog).getByRole('button', { name: 'Voltar ao padrão do Hub' }))
     await screen.findByText('Identidade visual salva.')
-    expect(requestBody(fetchMock, 'PUT /api/libraries/2/branding/')).toEqual({
+    expect(requestBody(fetchMock, 'PUT /api/library/branding/')).toEqual({
       display_name: 'Central de Campinas',
       primary_color: '',
     })
@@ -202,15 +200,15 @@ describe('Identidade visual', () => {
     let logo: string | null = null
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: manager() },
-      'GET /api/libraries/2/branding/': () => ({ body: { ...ADMIN, logo_url: logo } }),
-      'POST /api/libraries/2/branding/logo/': () => {
-        logo = '/api/libraries/2/logo/?v=1'
+      'GET /api/library/branding/': () => ({ body: { ...ADMIN, logo_url: logo } }),
+      'POST /api/library/branding/logo/': () => {
+        logo = '/api/library/logo/?v=1'
         return { body: { ...ADMIN, logo_url: logo } }
       },
-      'PUT /api/libraries/2/branding/': { body: ADMIN },
+      'PUT /api/library/branding/': { body: ADMIN },
     })
     const { container } = renderWithProviders(<App />, {
-      route: '/library/2/settings?tab=branding',
+      route: '/staff/settings?tab=branding',
     })
     await user.type(await screen.findByRole('textbox', { name: 'Nome de exibição' }), 'Nova')
     await user.click(screen.getByRole('button', { name: 'Verde' }))
@@ -221,7 +219,7 @@ describe('Identidade visual', () => {
     expect(screen.getByRole('textbox', { name: 'Nome de exibição' })).toHaveValue('Nova')
     await user.click(screen.getByRole('button', { name: 'Salvar identidade' }))
     await screen.findByText('Identidade visual salva.')
-    expect(requestBody(fetchMock, 'PUT /api/libraries/2/branding/')).toEqual({
+    expect(requestBody(fetchMock, 'PUT /api/library/branding/')).toEqual({
       display_name: 'Nova',
       primary_color: '#3B7A57',
     })
@@ -231,15 +229,16 @@ describe('Identidade visual', () => {
     const user = userEvent.setup()
     const saved = { ...ADMIN, ...BLUE_LOOK, display_name: '', logo_url: null }
     const fetchMock = mockApi({
-      'GET /api/auth/me/': { body: manager(BLUE_LOOK) },
-      'GET /api/libraries/2/branding/': { body: saved },
-      'PUT /api/libraries/2/branding/': { body: ADMIN },
+      'GET /api/auth/me/': { body: manager() },
+      'GET /api/library/': library(BLUE_LOOK),
+      'GET /api/library/branding/': { body: saved },
+      'PUT /api/library/branding/': { body: ADMIN },
     })
-    renderWithProviders(<App />, { route: '/library/2/settings?tab=branding' })
+    renderWithProviders(<App />, { route: '/staff/settings?tab=branding' })
     await user.click(await screen.findByRole('button', { name: 'Rosa do Hub' }))
     await user.click(screen.getByRole('button', { name: 'Salvar identidade' }))
     await screen.findByText('Identidade visual salva.')
-    expect(requestBody(fetchMock, 'PUT /api/libraries/2/branding/')).toEqual({
+    expect(requestBody(fetchMock, 'PUT /api/library/branding/')).toEqual({
       display_name: '',
       primary_color: '',
     })
@@ -249,13 +248,13 @@ describe('Identidade visual', () => {
     const user = userEvent.setup()
     mockApi({
       'GET /api/auth/me/': { body: manager() },
-      'GET /api/libraries/2/branding/': { body: ADMIN },
-      'PUT /api/libraries/2/branding/': {
+      'GET /api/library/branding/': { body: ADMIN },
+      'PUT /api/library/branding/': {
         status: 400,
         body: { display_name: ['Nome inválido.'] },
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/settings?tab=branding' })
+    renderWithProviders(<App />, { route: '/staff/settings?tab=branding' })
     const hex = await screen.findByRole('textbox', { name: 'Cor (hex)' })
     await user.clear(hex)
     await user.type(hex, '#12')
@@ -270,19 +269,8 @@ describe('Identidade visual', () => {
   it('a member sees the library mark with initials when there is a color but no logo', async () => {
     const look = { ...BLUE_LOOK, logo_url: null }
     mockApi({
-      'GET /api/auth/me/': {
-        body: {
-          ...MARIA,
-          memberships: [
-            {
-              library_id: 2,
-              library_name: 'Central de Campinas',
-              branding: look,
-              policy_pending: false,
-            },
-          ],
-        },
-      },
+      'GET /api/auth/me/': { body: MARIA },
+      'GET /api/library/': library(look),
       'GET /api/health/': HEALTH,
     })
     const { container } = renderWithProviders(<App />, { route: '/' })

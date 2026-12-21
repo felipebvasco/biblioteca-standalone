@@ -25,11 +25,11 @@ def manager(library):
 
 
 def schedule_url(library):
-    return reverse("library-schedule", args=[library.pk])
+    return reverse("library-schedule")
 
 
 def days_url(library):
-    return reverse("special-days", args=[library.pk])
+    return reverse("special-days")
 
 
 def week(**overrides):
@@ -107,9 +107,7 @@ def test_closing_a_day_moves_deadlines_and_emails(library, worker, member, manag
     pickup(client_for(worker), library, loan_id)
     loan = Loan.objects.get(pk=loan_id)
     due = loan.due_date
-    impact = client_for(manager).get(
-        reverse("special-day-impact", args=[library.pk]), {"date": due.isoformat()}
-    )
+    impact = client_for(manager).get(reverse("special-day-impact"), {"date": due.isoformat()})
     assert impact.json()["returns"] == 1
     assert impact.json()["pickups"] == 0
     new_due = date.fromisoformat(impact.json()["moves_to"])
@@ -127,9 +125,7 @@ def test_closing_a_day_moves_deadlines_and_emails(library, worker, member, manag
     assert new_due.strftime("%d/%m/%Y") in mail.outbox[0].body
 
     # Removing the closure never brings the deadline back earlier.
-    removed = client_for(manager).delete(
-        reverse("special-day", args=[library.pk, added.json()["id"]])
-    )
+    removed = client_for(manager).delete(reverse("special-day", args=[added.json()["id"]]))
     assert removed.status_code == 204
     loan.refresh_from_db()
     assert loan.due_date == new_due

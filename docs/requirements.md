@@ -71,8 +71,9 @@ Brazilian data standards throughout.
 | Worker | Daily operations: members, catalog, loans, returns, reservations, fines. |
 | Member | Browses the catalog, borrows, reserves, manages their own data. |
 
-There is **no platform admin** and no Django superuser. The Django admin is available only in the development
-compose (for debugging); the production compose does not route it (§8.2).
+There is **no platform admin**. A Django superuser exists only for the Django admin in the development compose (for
+debugging) and has **no role in the app** (no staff role, no membership); the production compose does not route the
+Django admin (§8.2) and the install guide creates no superuser.
 
 ### 3.2 Accounts and membership
 
@@ -363,17 +364,22 @@ Workers **cannot** see the dashboard or reports.
 ### 7.2 Audit log (Auditoria)
 
 - **Auditoria** in the menu of owners and managers (not workers): the library's events, newest first, 50 per page, kept for 1 year. **No export**: the log can only be viewed in the app.
-- **Filters:** from/to dates (São Paulo days), category (loans and waiting lines, fines, catalog, members and staff, personal data and privacy, settings and opening hours, reports and audit), action within the category, and the person who acted (by name). The action menu offers only the actions the person may see.
+- **Filters:** from/to dates (São Paulo days), category (loans and waiting lines, fines, catalog, members and staff, personal data and privacy, settings and opening hours, reports and audit; for owners only also accounts and security, and Administração), action within the category, and the person who acted (by name). The action menu offers only the actions the person may see.
 - **Each row:** date and time, who (with their current role in the library, or "Sistema" for automatic actions), the action, what it is about (book and registration number, member, fine…), a summary, and the IP. Opening a row shows every detail in words (amounts in R$, condition, days and hours, fields changed with before → after, members listed, browser and record number), in the person's language.
-- **Owners see every event**, including account and security events (logins, failed logins, lockouts, Meu perfil changes, data downloads, account deletions), setup and Administração changes: the library is the controller and answers for them. **Managers see the library events** (the categories above) but not account/security events nor Administração changes.
+- **Owners see every event**, including account and security events (logins, failed logins, lockouts, Meu perfil changes, data downloads, account deletions), setup and Administração changes: the library is the controller and answers for them. **Managers see the library events** (the categories above, including legal documents published and DPO changes, which
+they need to handle data requests) but not account/security events nor Administração changes (the library's
+registration data, the setup, and the Administração settings).
 - **Opening the log is recorded** (`audit.viewed`, with the filters used): turning pages or repeating the same filters within 10 minutes adds no record; any other filter (another person searched) does.
-- Recorded library events now also include data requests made and updated, library policies published and accepted, and DPO changes. Opening the LGPD request list or a request is a personal-data read.
+- Recorded library events now also include data requests made and updated, legal document versions published and DPO
+  changes (each person's acceptance is an account event, seen by owners). Opening the LGPD request list or a request is a personal-data read.
 
 ### 7.3 LGPD panel
 
 **LGPD** in the menu of owners and managers (badge: open requests). Two tabs:
 
-- **Requests (Pedidos):** members' requests about their data. Types: every LGPD art. 18 right (confirmation, access, correction, anonymization/blocking/deletion, portability, deletion of consent-based data, sharing, consequences of not consenting, revocation of consent) plus objection. Any person with an account may ask, including former members whose deletion is still in its 30-day window and staff; after anonymization the person writes to the DPO by email (shown on the public library page); one open request of each type at a time. The description is optional for confirmation, access, portability, sharing and consent information (art. 18 § 3) and required for the others.
+- **Requests (Pedidos):** members' requests about their data. Types: every LGPD art. 18 right (confirmation, access, correction, anonymization/blocking/deletion, portability, deletion of consent-based data, sharing, consequences of not consenting, revocation of consent) plus objection. Any person with an account may ask, staff included. During the 30-day window of an account deletion logging in
+cancels the deletion (§2.1), so a person who wants to keep the deletion going writes to the DPO by email (shown on the public library
+page), as after anonymization; one open request of each type at a time. The description is optional for confirmation, access, portability, sharing and consent information (art. 18 § 3) and required for the others.
   - Status: received → in review → answered or refused. Answering or refusing needs a text; drafts can be saved without sending. The member gets an **email at every change** (in their language; answer emails name the DPO).
   - **15 days** to answer, shown as a countdown (art. 19 II sets it for confirmation and access; the system uses it for every type). Filters: open, due within 3 days (or late), closed, all.
   - A manager or owner who is also a member cannot handle their own request.
@@ -472,7 +478,7 @@ these pull requests, in order:
 | 2 | Single library: remove the platform admin, the library list, joining/leaving and the library switcher; the library becomes a singleton; sign-up = membership; owners take over the legal documents; one card per member; audit visibility for owners/managers |
 | 3 | Scalability: mass dataset (`seed_mass`), Locust scenarios, query-count tests and the fixes they show (§8.1) |
 | 4 | Setup wizard and Administração (§3.2.4, §3.2.5): settings in the database, SMTP, integrations, staff moved here |
-| 5 | Public catalog and sign-up modes (§3.2, §4.4) |
+| 5 | Public catalog and sign-up modes (§3.2, §4.4); desk registration by staff (§4.1: minors approved in the same step, the "set your password" email, the documents accepted at first login); in desk-only mode no self-service membership (sign-up nor `POST /api/library/membership/`). The library's public data (`GET /api/library/`: name, look, contact) stays public even with the public catalog off, because the login page shows it |
 | 6 | Self-hosted deployment: production compose with HTTPS, backups, upgrades and rollback, install guide (§8.2) |
 | 7 | Import from spreadsheets (owners and managers): the collection (books by ISBN or full data, copies with registration numbers kept or assigned) and members (CSV, validated row by row with a preview and an error report; imported members accept the documents at first login and get a "set your password" email) |
 

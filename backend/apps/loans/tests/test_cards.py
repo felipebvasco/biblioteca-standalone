@@ -8,9 +8,9 @@ from PIL import Image
 
 from apps.audit.models import Action, AuditEvent
 from apps.libraries import cards
-from apps.libraries.models import LibraryCard, MembershipRequest
+from apps.libraries.models import LibraryCard, LibraryMember, MembershipRequest
 from apps.libraries.services import approve_request, join_library
-from apps.libraries.tests.factories import make_library, make_person
+from apps.libraries.tests.factories import make_person
 from apps.loans.tests.test_loans import client_for
 from apps.notifications.tests.test_notices import minor_with_guardian, to
 
@@ -44,7 +44,7 @@ def upload(user, consent=True, file=None):
 
 
 def search(worker, library, q):
-    url = reverse("circulation-members", args=[library.pk])
+    url = reverse("circulation-members")
     return client_for(worker).get(url, {"q": q}).json()
 
 
@@ -54,33 +54,34 @@ def test_joining_creates_a_card_and_the_member_sees_it(library):
     card = LibraryCard.objects.get(user=person, library=library)
     assert len(card.number) == 8 and card.number[0] != "0"
 
-    data = client_for(person).get(reverse("my-cards")).json()
-    [mine] = data["cards"]
+    data = client_for(person).get(reverse("my-card")).json()
+    mine = data["card"]
     assert mine["number"] == card.display_number
     assert mine["library_name"] == library.name and mine["blocked"] is False
     assert data["photo_version"] is None
 
-    qr = client_for(person).get(reverse("my-card-qr", args=[library.pk]))
+    qr = client_for(person).get(reverse("my-card-qr"))
     assert qr.status_code == 200 and qr["Content-Type"] == "image/svg+xml"
-    pdf = client_for(person).get(reverse("my-card-pdf", args=[library.pk]))
+    pdf = client_for(person).get(reverse("my-card-pdf"))
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     assert card.number in pdf["Content-Disposition"]
 
 
 def test_a_missing_card_is_created_on_first_use(library, member):
     assert not LibraryCard.objects.filter(user=member).exists()
-    [mine] = client_for(member).get(reverse("my-cards")).json()["cards"]
+    mine = client_for(member).get(reverse("my-card")).json()["card"]
     assert mine["number"] == cards.active_card(member, library).display_number
 
 
-def test_cards_only_for_active_memberships(library, member):
-    other = make_library("Biblioteca do Bairro", "11444777000161")
-    response = client_for(member).get(reverse("my-card-qr", args=[other.pk]))
-    assert response.status_code == 404
+def test_cards_only_for_active_memberships(library):
+    staff_only = make_person(4, complete=False)  # e.g. an invited worker, not a member
+    assert client_for(staff_only).get(reverse("my-card")).json()["card"] is None
+    assert client_for(staff_only).get(reverse("my-card-qr")).status_code == 404
 
 
 def test_minor_gets_the_card_when_approved(library, worker):
-    minor = minor_with_guardian(make_library("Outra", "11444777000161"))
+    minor = minor_with_guardian(library)
+    LibraryMember.objects.filter(user=minor).delete()  # still waiting for approval
     request = MembershipRequest.objects.create(library=library, user=minor)
     assert cards.active_card(minor, library) is None
     approve_request(request, worker, guardian_authorized=True)
@@ -92,17 +93,11 @@ def test_card_number_finds_the_member_at_the_desk(library, worker, member):
     for typed in (card.number, card.display_number):
         [found] = search(worker, library, typed)
         assert found["id"] == member.id and found["card_match"] is True
-    # Another library's staff can't find them by it.
-    other = make_library("Biblioteca do Bairro", "11444777000161")
-    from apps.libraries.tests.factories import give_role
-
-    give_role(worker, other)
-    assert search(worker, other, card.number) == []
 
 
 def test_regenerating_stops_the_old_number(library, worker, member):
     old = cards.ensure_card(member, library)
-    url = reverse("library-member-card-regenerate", args=[library.pk, member.pk])
+    url = reverse("library-member-card-regenerate", args=[member.pk])
     response = client_for(worker).post(url)
     assert response.status_code == 201
     new = cards.active_card(member, library)
@@ -112,12 +107,12 @@ def test_regenerating_stops_the_old_number(library, worker, member):
     event = AuditEvent.objects.get(action=Action.CARD_REGENERATED)
     assert event.metadata["old_number"] == old.number
 
-    panel = client_for(worker).get(reverse("circulation-member", args=[library.pk, member.pk]))
+    panel = client_for(worker).get(reverse("circulation-member", args=[member.pk]))
     assert panel.json()["card"]["number"] == new.display_number
 
 
 def test_regenerate_is_staff_only(library, member):
-    url = reverse("library-member-card-regenerate", args=[library.pk, member.pk])
+    url = reverse("library-member-card-regenerate", args=[member.pk])
     assert client_for(member).post(url).status_code == 403
 
 
@@ -135,9 +130,9 @@ def test_photo_needs_consent_and_is_resized(library, worker, member):
 
     mine = client_for(member).get(reverse("my-photo"))
     assert mine.status_code == 200 and mine["Content-Type"] == "image/jpeg"
-    staff_url = reverse("library-member-photo", args=[library.pk, member.pk])
+    staff_url = reverse("library-member-photo", args=[member.pk])
     assert client_for(worker).get(staff_url).status_code == 200
-    panel = client_for(worker).get(reverse("circulation-member", args=[library.pk, member.pk]))
+    panel = client_for(worker).get(reverse("circulation-member", args=[member.pk]))
     assert panel.json()["member"]["has_photo"] is True
 
 
@@ -149,18 +144,14 @@ def test_photo_rejects_non_images(member):
 
 def test_photo_is_private(library, member):
     upload(member)
-    stranger = make_person(3)
-    other = make_library("Biblioteca do Bairro", "11444777000161")
-    from apps.libraries.tests.factories import give_role
-
-    give_role(stranger, other)
-    url = reverse("library-member-photo", args=[other.pk, member.pk])
-    assert client_for(stranger).get(url).status_code == 404
+    stranger = make_person(3)  # another member, not staff
+    url = reverse("library-member-photo", args=[member.pk])
+    assert client_for(stranger).get(url).status_code == 403
 
 
 def test_staff_and_member_can_remove_the_photo(library, worker, member):
     upload(member)
-    url = reverse("library-member-photo", args=[library.pk, member.pk])
+    url = reverse("library-member-photo", args=[member.pk])
     assert client_for(worker).delete(url).status_code == 204
     member.refresh_from_db()
     assert not member.photo and member.photo_consent_at is None
@@ -183,14 +174,14 @@ def test_guardian_is_emailed_when_a_minor_adds_a_photo(library, emails):
 
 def test_members_page_finds_a_card_number(library, worker, member):
     card = cards.ensure_card(member, library)
-    url = reverse("library-members", args=[library.pk])
+    url = reverse("library-members")
     rows = client_for(worker).get(url, {"q": card.display_number}).json()["results"]
     assert [row["id"] for row in rows] == [member.id]
 
 
 def test_staff_see_and_print_a_members_card(library, worker, member):
     card = cards.ensure_card(member, library)
-    data = client_for(worker).get(reverse("library-member-card", args=[library.pk, member.pk]))
+    data = client_for(worker).get(reverse("library-member-card", args=[member.pk]))
     assert data.status_code == 200
     body = data.json()
     assert body["card"]["number"] == card.display_number and body["has_photo"] is False
@@ -199,9 +190,9 @@ def test_staff_see_and_print_a_members_card(library, worker, member):
         action=Action.PERSONAL_DATA_VIEWED, metadata__view="card"
     ).exists()
 
-    qr = client_for(worker).get(reverse("library-member-card-qr", args=[library.pk, member.pk]))
+    qr = client_for(worker).get(reverse("library-member-card-qr", args=[member.pk]))
     assert qr.status_code == 200 and qr["Content-Type"] == "image/svg+xml"
-    pdf = client_for(worker).get(reverse("library-member-card-pdf", args=[library.pk, member.pk]))
+    pdf = client_for(worker).get(reverse("library-member-card-pdf", args=[member.pk]))
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
 
     # Members can't open other people's cards through the staff routes.
@@ -209,5 +200,5 @@ def test_staff_see_and_print_a_members_card(library, worker, member):
     from apps.libraries.tests.factories import make_member
 
     make_member(other, library)
-    url = reverse("library-member-card", args=[library.pk, member.pk])
+    url = reverse("library-member-card", args=[member.pk])
     assert client_for(other).get(url).status_code == 403

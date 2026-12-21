@@ -48,21 +48,21 @@ export interface LibraryFinesPage {
   owed: string
 }
 
-const lib = (libraryId: number) => `/libraries/${libraryId}`
+const lib = '/library'
 
 export const finesApi = {
   mine: () => api<Fine[]>('/fines/'),
   payOnline: (fineId: number) => api<Fine>(`/fines/${fineId}/pay-online/`, 'POST'),
-  library: (libraryId: number, filters: { status: FineFilter; q: string; page: number }) => {
+  library: (filters: { status: FineFilter; q: string; page: number }) => {
     const params = new URLSearchParams({ status: filters.status })
     if (filters.q) params.set('q', filters.q)
     if (filters.page > 1) params.set('page', String(filters.page))
-    return api<LibraryFinesPage>(`${lib(libraryId)}/fines/?${params}`)
+    return api<LibraryFinesPage>(`${lib}/fines/?${params}`)
   },
-  confirm: (libraryId: number, fineId: number) =>
-    api<StaffFine>(`${lib(libraryId)}/fines/${fineId}/confirm/`, 'POST'),
-  pay: (libraryId: number, fineId: number, method: CounterMethod) =>
-    api<StaffFine>(`${lib(libraryId)}/fines/${fineId}/pay/`, 'POST', { method }),
-  waive: (libraryId: number, fineId: number, reason: string) =>
-    api<StaffFine>(`${lib(libraryId)}/fines/${fineId}/waive/`, 'POST', { reason }),
+  confirm: (fineId: number) =>
+    api<StaffFine>(`${lib}/fines/${fineId}/confirm/`, 'POST'),
+  pay: (fineId: number, method: CounterMethod) =>
+    api<StaffFine>(`${lib}/fines/${fineId}/pay/`, 'POST', { method }),
+  waive: (fineId: number, reason: string) =>
+    api<StaffFine>(`${lib}/fines/${fineId}/waive/`, 'POST', { reason }),
 }

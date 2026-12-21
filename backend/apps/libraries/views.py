@@ -1,10 +1,8 @@
-from django.db import transaction
-from django.db.models import Exists, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
-from rest_framework import generics, status
+from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -14,7 +12,7 @@ from apps.audit.log import record
 from apps.audit.models import Action
 
 from . import blocks, services
-from .access import HasLibraryRole, IsPlatformAdmin, active_memberships, staff_role_in
+from .access import HasLibraryRole, active_memberships
 from .models import (
     Library,
     LibraryMember,
@@ -29,11 +27,10 @@ from .serializers import (
     ApproveRequestSerializer,
     BlockCreateSerializer,
     LibraryDetailSerializer,
-    LibraryListSerializer,
+    LibraryRegistrationSerializer,
     MemberBlockSerializer,
     MembershipRequestSerializer,
     MyBlockSerializer,
-    PlatformLibrarySerializer,
     RejectRequestSerializer,
     StaffCreateSerializer,
     StaffSerializer,
@@ -48,58 +45,98 @@ def rule_error(exc: services.RuleViolation) -> Response:
     return Response(body, status=status.HTTP_400_BAD_REQUEST)
 
 
-def _search(queryset, request: Request):
-    query = request.query_params.get("q", "").strip()
-    if query:
-        queryset = queryset.filter(Q(name__icontains=query) | Q(city__icontains=query))
-    return queryset
+class LibraryScopedMixin:
+    """Views about the installation's library (the only one)."""
+
+    def get_library(self) -> Library:
+        if not hasattr(self, "_library"):
+            library = Library.solo_or_none()
+            if library is None:
+                raise NotFound(_("The library has not been set up yet."))
+            self._library = library
+        return self._library
 
 
-# --- Platform admin -----------------------------------------------------------------
+def membership_status(user, library: Library) -> dict:
+    """The person's standing as a member: none, pending/rejected request (15-17) or member."""
+    if not user.is_authenticated:
+        return {"status": "anonymous", "rejection_reason": None}
+    if active_memberships(user).filter(library=library).exists():
+        return {"status": "member", "rejection_reason": None}
+    latest = MembershipRequest.objects.filter(library=library, user=user).order_by("-created_at")
+    latest = latest.first()
+    if latest is not None and latest.status in (RequestStatus.PENDING, RequestStatus.REJECTED):
+        return {
+            "status": latest.status,
+            "rejection_reason": latest.rejection_reason or None,
+        }
+    return {"status": "none", "rejection_reason": None}
 
 
-class PlatformLibraryListCreate(generics.ListCreateAPIView):
-    permission_classes = [IsPlatformAdmin]
-    serializer_class = PlatformLibrarySerializer
+class LibraryDetail(LibraryScopedMixin, APIView):
+    """The library's public page data: name, contact, look. Also the person's standing."""
 
-    def get_queryset(self):
-        return _search(Library.objects.all(), self.request)
+    permission_classes = [AllowAny]
 
-    def create(self, request: Request, *args, **kwargs) -> Response:
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        owner = serializer.validated_data.pop("owner")
+    def get(self, request: Request) -> Response:
+        library = self.get_library()
+        data = LibraryDetailSerializer(library).data
+        data["membership"] = membership_status(request.user, library)
+        return Response(data)
+
+
+class Membership(LibraryScopedMixin, APIView):
+    """Become a member: staff-only accounts once their profile is complete, and members aged
+    15-17 asking again after a refusal. Sign-up already starts the membership (or the request)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        return Response(membership_status(request.user, self.get_library()))
+
+    def post(self, request: Request) -> Response:
         try:
-            with transaction.atomic():
-                library = serializer.save()
-                staff = services.add_staff(library, role=StaffRole.OWNER, **owner)
+            result = start_membership(request.user, self.get_library(), request._request)
         except services.RuleViolation as exc:
-            if exc.field:
-                exc.field = f"owner.{exc.field}"
             return rule_error(exc)
-        record(Action.LIBRARY_CREATED, request=request._request, library=library, target=library)
-        record(
-            Action.STAFF_ADDED,
-            request=request._request,
-            library=library,
-            target=staff,
-            role=staff.role,
-            first_owner=True,  # shown in the platform's audit log; later staff are not
-        )
-        return Response(self.get_serializer(library).data, status=status.HTTP_201_CREATED)
+        if isinstance(result, MembershipRequest):
+            return Response(
+                {
+                    "status": RequestStatus.PENDING,
+                    "detail": _(
+                        "Request sent. Go to the library with your legal guardian so the staff "
+                        "can approve it."
+                    ),
+                },
+                status=status.HTTP_202_ACCEPTED,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class PlatformLibraryDetail(generics.RetrieveUpdateAPIView):
-    """Edit a library or suspend/reactivate it (is_active). Libraries are never deleted."""
+def start_membership(user, library: Library, http_request=None):
+    """Starts the membership (adults) or sends the request (15-17), and records it."""
+    result = services.join_library(user, library)
+    if isinstance(result, MembershipRequest):
+        action = Action.MEMBERSHIP_REQUESTED
+    else:
+        action = Action.MEMBER_JOINED
+    record(action, request=http_request, actor=user, library=library, target=result)
+    return result
 
-    permission_classes = [IsPlatformAdmin]
-    serializer_class = PlatformLibrarySerializer
-    queryset = Library.objects.all()
-    http_method_names = ["get", "patch", "options"]
 
-    def perform_update(self, serializer) -> None:
-        library = serializer.instance
-        was_active = library.is_active
+class LibraryRegistration(LibraryScopedMixin, APIView):
+    """The library's registration data (name, CNPJ, address, contact): owners edit it."""
+
+    permission_classes = [IsAuthenticated, HasLibraryRole]
+    allowed_roles = {StaffRole.OWNER}
+
+    def get(self, request: Request) -> Response:
+        return Response(LibraryRegistrationSerializer(self.get_library()).data)
+
+    def patch(self, request: Request) -> Response:
+        library = self.get_library()
+        serializer = LibraryRegistrationSerializer(library, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
         # The form sends every field: record only those that really changed, before and after.
         before = {
             field: getattr(library, field)
@@ -112,144 +149,15 @@ class PlatformLibraryDetail(generics.RetrieveUpdateAPIView):
             for field, old in sorted(before.items())
             if old != getattr(library, field)
         }
-        if was_active != library.is_active:
-            action = Action.LIBRARY_REACTIVATED if library.is_active else Action.LIBRARY_SUSPENDED
-        elif changes:
-            action = Action.LIBRARY_UPDATED
-        else:
-            return  # saved without changes: nothing to record
-        extra = {"changes": changes} if changes else {}
-        record(action, request=self.request._request, library=library, target=library, **extra)
-
-
-# --- Visitors ------------------------------------------------------------------------
-
-
-class LibraryList(generics.ListAPIView):
-    """Active libraries a visitor can browse and join."""
-
-    permission_classes = [IsAuthenticated]
-    serializer_class = LibraryListSerializer
-
-    def get_queryset(self):
-        is_member = Exists(
-            LibraryMember.objects.filter(
-                library=OuterRef("pk"), user=self.request.user, is_active=True
-            )
-        )
-        latest_request = MembershipRequest.objects.filter(
-            library=OuterRef("pk"), user=self.request.user
-        ).order_by("-created_at")
-        queryset = Library.objects.filter(is_active=True).annotate(
-            is_member=is_member,
-            request_status=Subquery(latest_request.values("status")[:1]),
-            rejection_reason=Subquery(latest_request.values("rejection_reason")[:1]),
-        )
-        if self.request.query_params.get("mine") == "1":
-            queryset = queryset.filter(is_member=True)
-        return _search(queryset, self.request)
-
-
-class MyMembership(LibraryList):
-    """The person's standing with one library (member, request pending or rejected), for the
-    "Tornar-se membro" button on its catalog pages."""
-
-    def get(self, request: Request, library_id: int) -> Response:
-        library = get_object_or_404(self.get_queryset(), pk=library_id)
-        return Response(self.get_serializer(library).data)
-
-
-class LibraryScopedMixin:
-    def get_library(self) -> Library:
-        if not hasattr(self, "_library"):
-            self._library = get_object_or_404(Library, pk=self.kwargs["library_id"], is_active=True)
-        return self._library
-
-
-class LibraryDetail(LibraryScopedMixin, APIView):
-    """Library contact details, for its members and staff."""
-
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request: Request, library_id: int) -> Response:
-        library = self.get_library()
-        is_member = active_memberships(request.user).filter(library=library).exists()
-        if not is_member and staff_role_in(request.user, library) is None:
-            raise NotFound()
-        return Response(LibraryDetailSerializer(library).data)
-
-
-class JoinLibrary(LibraryScopedMixin, APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request: Request, library_id: int) -> Response:
-        from apps.privacy.services import accept_policy, accepted, current_policy
-
-        library = self.get_library()
-        policy = current_policy(library)
-        if (
-            policy is not None
-            and accepted(request.user, policy) is None
-            and str(request.data.get("policy_version")) != str(policy.version)
-        ):
-            # Joining means accepting the library's own privacy policy (the version shown).
-            return Response(
-                {
-                    "code": "policy_required",
-                    "detail": _("Read and accept this library's privacy policy to join."),
-                    "policy_version": policy.version,
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            with transaction.atomic():
-                result = services.join_library(request.user, library)
-                if policy is not None:
-                    accept_policy(request.user, policy, request._request)
-        except services.RuleViolation as exc:
-            return rule_error(exc)
-        if isinstance(result, MembershipRequest):
+        if changes:
             record(
-                Action.MEMBERSHIP_REQUESTED,
+                Action.LIBRARY_UPDATED,
                 request=request._request,
-                library=result.library,
-                target=result,
+                library=library,
+                target=library,
+                changes=changes,
             )
-            return Response(
-                {
-                    "status": RequestStatus.PENDING,
-                    "detail": _(
-                        "Request sent. Go to the library with your legal guardian so the staff "
-                        "can approve it."
-                    ),
-                },
-                status=status.HTTP_202_ACCEPTED,
-            )
-        membership = result
-        record(
-            Action.MEMBER_JOINED,
-            request=request._request,
-            library=membership.library,
-            target=membership,
-        )
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class LeaveLibrary(LibraryScopedMixin, APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request: Request, library_id: int) -> Response:
-        try:
-            membership = services.leave_library(request.user, self.get_library())
-        except services.RuleViolation as exc:
-            return rule_error(exc)
-        record(
-            Action.MEMBER_LEFT,
-            request=request._request,
-            library=membership.library,
-            target=membership,
-        )
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(LibraryRegistrationSerializer(library).data)
 
 
 # --- Staff management (owner only) --------------------------------------------------------
@@ -261,7 +169,7 @@ class OwnerOnlyMixin(LibraryScopedMixin):
 
 
 class StaffListCreate(OwnerOnlyMixin, APIView):
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         staff = (
             LibraryStaff.objects.filter(library=self.get_library())
             .select_related("user")
@@ -269,7 +177,7 @@ class StaffListCreate(OwnerOnlyMixin, APIView):
         )
         return Response(StaffSerializer(staff, many=True).data)
 
-    def post(self, request: Request, library_id: int) -> Response:
+    def post(self, request: Request) -> Response:
         serializer = StaffCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -294,7 +202,7 @@ class StaffDetail(OwnerOnlyMixin, APIView):
             library=self.get_library(),
         )
 
-    def patch(self, request: Request, library_id: int, staff_id: int) -> Response:
+    def patch(self, request: Request, staff_id: int) -> Response:
         serializer = StaffUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         staff = self.get_staff()
@@ -319,7 +227,7 @@ class StaffDetail(OwnerOnlyMixin, APIView):
 class StaffSendPasswordLink(OwnerOnlyMixin, APIView):
     """Owner "resets" a staff password by emailing a link: owners never see passwords."""
 
-    def post(self, request: Request, library_id: int, staff_id: int) -> Response:
+    def post(self, request: Request, staff_id: int) -> Response:
         staff = get_object_or_404(
             LibraryStaff.objects.select_related("user"),
             pk=staff_id,
@@ -357,7 +265,7 @@ class StaffOnlyMixin(LibraryScopedMixin):
 
 
 class MembershipRequestList(StaffOnlyMixin, APIView):
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         pending = (
             MembershipRequest.objects.filter(
                 library=self.get_library(), status=RequestStatus.PENDING
@@ -379,7 +287,7 @@ class MembershipRequestList(StaffOnlyMixin, APIView):
 
 
 class ApproveMembershipRequest(StaffOnlyMixin, APIView):
-    def post(self, request: Request, library_id: int, request_id: int) -> Response:
+    def post(self, request: Request, request_id: int) -> Response:
         serializer = ApproveRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         membership_request = self.get_membership_request()
@@ -402,7 +310,7 @@ class ApproveMembershipRequest(StaffOnlyMixin, APIView):
 
 
 class RejectMembershipRequest(StaffOnlyMixin, APIView):
-    def post(self, request: Request, library_id: int, request_id: int) -> Response:
+    def post(self, request: Request, request_id: int) -> Response:
         serializer = RejectRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         membership_request = self.get_membership_request()
@@ -425,7 +333,7 @@ class RejectMembershipRequest(StaffOnlyMixin, APIView):
 
 
 class MyBlocks(APIView):
-    """The logged-in member's active blocks, in every library."""
+    """The logged-in member's active blocks."""
 
     permission_classes = [IsAuthenticated]
 
@@ -435,7 +343,7 @@ class MyBlocks(APIView):
 
 
 class BlockMember(StaffOnlyMixin, APIView):
-    def post(self, request: Request, library_id: int, user_id: int) -> Response:
+    def post(self, request: Request, user_id: int) -> Response:
         serializer = BlockCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         library = self.get_library()
@@ -468,7 +376,7 @@ class BlockMember(StaffOnlyMixin, APIView):
 
 
 class LiftBlock(StaffOnlyMixin, APIView):
-    def post(self, request: Request, library_id: int, block_id: int) -> Response:
+    def post(self, request: Request, block_id: int) -> Response:
         library = self.get_library()
         block = get_object_or_404(MemberBlock, pk=block_id, library=library)
         try:

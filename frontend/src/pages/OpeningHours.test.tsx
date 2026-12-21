@@ -7,9 +7,9 @@ import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render
 
 const MANAGER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'manager', pending_requests: 0 }],
+  staff_role: { role: 'manager' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
-const MEMBER = { ...MARIA, memberships: [{ library_id: 2, library_name: 'Central' }] }
+const MEMBER = { ...MARIA, membership: { status: 'member' as const, rejection_reason: null } }
 const RULES = {
   loan_days: 7,
   renewals_allowed: 1,
@@ -64,23 +64,23 @@ describe('opening hours', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: MANAGER },
-      'GET /api/libraries/2/loan-settings/': { body: RULES },
-      'GET /api/libraries/2/loan-profiles/': { body: [] },
-      'GET /api/libraries/2/schedule/': { body: SCHEDULE },
-      'PUT /api/libraries/2/schedule/': { body: SCHEDULE },
-      'POST /api/libraries/2/special-days/': { status: 201, body: { id: 11 } },
-      'GET /api/libraries/2/special-days/impact/?date=2027-01-15': {
+      'GET /api/library/loan-settings/': { body: RULES },
+      'GET /api/library/loan-profiles/': { body: [] },
+      'GET /api/library/schedule/': { body: SCHEDULE },
+      'PUT /api/library/schedule/': { body: SCHEDULE },
+      'POST /api/library/special-days/': { status: 201, body: { id: 11 } },
+      'GET /api/library/special-days/impact/?date=2027-01-15': {
         body: { returns: 3, pickups: 1, moves_to: '2027-01-18' },
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/settings' })
+    renderWithProviders(<App />, { route: '/staff/settings' })
 
     const saturday = await screen.findByRole('switch', { name: 'Abre sábado' })
     expect(saturday).not.toBeChecked()
     await user.click(saturday)
     await user.click(screen.getByRole('button', { name: 'Salvar horário' }))
     await waitFor(() =>
-      expect(requestBody(fetchMock, 'PUT /api/libraries/2/schedule/')).toEqual({
+      expect(requestBody(fetchMock, 'PUT /api/library/schedule/')).toEqual({
         days: WEEKLY.map((d) => (d.weekday === 5 ? { ...d, opens: '08:00', closes: '18:00' } : d)),
       }),
     )
@@ -89,7 +89,7 @@ describe('opening hours', () => {
     expect(screen.getByLabelText('Abre às (Carnaval)')).toHaveValue('13:00')
     await user.click(screen.getByRole('button', { name: 'Abrir neste dia' }))
     await waitFor(() =>
-      expect(requestBody(fetchMock, 'POST /api/libraries/2/special-days/')).toEqual({
+      expect(requestBody(fetchMock, 'POST /api/library/special-days/')).toEqual({
         date: '2026-12-25',
         for_holiday: true,
         opens: '08:00',
@@ -112,7 +112,7 @@ describe('opening hours', () => {
   it('members see whether the library is open, its hours and the next special days', async () => {
     mockApi({
       'GET /api/auth/me/': { body: MEMBER },
-      'GET /api/libraries/2/': {
+      'GET /api/library/': {
         body: {
           id: 2,
           name: 'Biblioteca Central',
@@ -127,9 +127,9 @@ describe('opening hours', () => {
           state: 'SP',
         },
       },
-      'GET /api/libraries/2/schedule/': { body: { ...SCHEDULE, can_edit: false } },
+      'GET /api/library/schedule/': { body: { ...SCHEDULE, can_edit: false } },
     })
-    renderWithProviders(<App />, { route: '/libraries/2' })
+    renderWithProviders(<App />, { route: '/library' })
     expect(await screen.findByText('Aberta agora')).toBeInTheDocument()
     expect(screen.getByText('Fecha às 18h')).toBeInTheDocument()
     const monday = screen.getByRole('row', { name: /Segunda-feira/ })

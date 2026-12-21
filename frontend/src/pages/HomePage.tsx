@@ -1,9 +1,10 @@
-import { Alert, Anchor, Badge, Card, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { Badge, Card, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 
 import { useActiveContext } from '../auth/useActiveContext'
 import { useAuth } from '../auth/useAuth'
+import { BecomeMember } from '../components/BecomeMember'
 import { useContextLabel } from '../components/contextLabel'
 import { HealthStatus } from '../components/HealthStatus'
 import { LoansSummary } from '../components/LoansSummary'
@@ -27,14 +28,8 @@ export function HomePage() {
         </Text>
       </div>
 
-      {active.kind === 'visitor' && (
-        <Alert color="lilac" radius="lg" title={t('home.visitorTitle')}>
-          {t('home.visitorText')}{' '}
-          <Anchor component={Link} to="/libraries" fw={700}>
-            {t('home.browseLibraries')}
-          </Anchor>
-        </Alert>
-      )}
+      {/* Ages 15-17 waiting for approval, or refused (they may ask again). */}
+      {active.kind === 'account' && <BecomeMember />}
 
       {active.kind === 'member' && <LoansSummary />}
 

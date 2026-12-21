@@ -9,12 +9,10 @@ import { PlusIcon } from './icons'
 /** Managers and owners add a genre to their library's list (books and magazines share it). */
 export function NewGenreModal({
   opened,
-  libraryId,
   onClose,
   onCreated,
 }: {
   opened: boolean
-  libraryId: number
   onClose: () => void
   onCreated: (id: number) => void
 }) {
@@ -39,7 +37,7 @@ export function NewGenreModal({
     setBusy(true)
     setError(null)
     try {
-      const genre = await catalogApi.createGenre(libraryId, {
+      const genre = await catalogApi.createGenre({
         name_pt: namePt.trim(),
         name_en: nameEn.trim() || namePt.trim(),
       })

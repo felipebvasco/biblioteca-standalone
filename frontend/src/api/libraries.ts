@@ -1,17 +1,7 @@
-import type { Guardian, StaffRole } from './auth'
+import type { Guardian, Membership, StaffRole } from './auth'
+import type { Branding } from './branding'
 import { api } from './client'
 import type { MemberBlock } from './loans'
-
-export interface LibrarySummary {
-  id: number
-  name: string
-  city: string
-  state: string
-  is_member: boolean
-  /** The visitor's latest membership request (members aged 15-17). */
-  request_status: 'pending' | 'approved' | 'rejected' | 'cancelled' | null
-  rejection_reason: string | null
-}
 
 export interface MembershipRequest {
   id: number
@@ -28,17 +18,15 @@ export interface MembershipRequest {
   guardian: (Guardian & { relationship_display: string }) | null
 }
 
-/** Joining answers 204 (member now) or 202 with this body (request sent for approval). */
+/** Becoming a member answers 204 (member now) or 202 with this body (request sent). */
 export interface JoinResult {
   status: 'pending'
   detail: string
 }
 
-/** The member's own active block in one library. */
+/** The member's own active block. */
 export interface MyBlock {
   id: number
-  library_id: number
-  library_name: string
   reason: string
   ends_on: string | null
   created_at: string
@@ -54,18 +42,25 @@ export interface AddressData {
   state: string
 }
 
+/** The library's public data (anyone can read it, also before logging in). */
 export interface LibraryDetail extends AddressData {
   id: number
   name: string
   phone: string
   email: string
+  branding: Branding
+  /** The reader's standing as a member ("anonymous" when not logged in). */
+  membership: Membership
 }
 
-export interface PlatformLibrary extends LibraryDetail {
+/** The registration data owners edit (name, CNPJ, address, contact). */
+export interface LibraryRegistration extends AddressData {
+  id: number
+  name: string
   cnpj: string
-  is_active: boolean
+  phone: string
+  email: string
   created_at: string
-  owners: { full_name: string; email: string }[]
 }
 
 export interface PersonInvite {
@@ -74,10 +69,7 @@ export interface PersonInvite {
   email?: string
 }
 
-export type PlatformLibraryInput = Omit<
-  PlatformLibrary,
-  'id' | 'is_active' | 'created_at' | 'owners'
->
+export type LibraryRegistrationInput = Omit<LibraryRegistration, 'id' | 'created_at'>
 
 export interface StaffEntry {
   id: number
@@ -143,72 +135,57 @@ export interface SpecialDayImpact {
 }
 
 export const scheduleApi = {
-  get: (libraryId: number) => api<LibrarySchedule>(`/libraries/${libraryId}/schedule/`),
-  saveWeek: (libraryId: number, days: WeekdayHours[]) =>
-    api<LibrarySchedule>(`/libraries/${libraryId}/schedule/`, 'PUT', { days }),
-  impact: (libraryId: number, date: string, endDate?: string) =>
+  get: () => api<LibrarySchedule>(`/library/schedule/`),
+  saveWeek: (days: WeekdayHours[]) =>
+    api<LibrarySchedule>(`/library/schedule/`, 'PUT', { days }),
+  impact: (date: string, endDate?: string) =>
     api<SpecialDayImpact>(
-      `/libraries/${libraryId}/special-days/impact/${query({ date, end_date: endDate ?? '' })}`,
+      `/library/special-days/impact/${query({ date, end_date: endDate ?? '' })}`,
     ),
-  addDay: (libraryId: number, data: SpecialDayInput) =>
-    api<SpecialDayInput & { id: number }>(`/libraries/${libraryId}/special-days/`, 'POST', data),
-  updateDay: (libraryId: number, id: number, data: Partial<SpecialDayInput>) =>
+  addDay: (data: SpecialDayInput) =>
+    api<SpecialDayInput & { id: number }>(`/library/special-days/`, 'POST', data),
+  updateDay: (id: number, data: Partial<SpecialDayInput>) =>
     api<SpecialDayInput & { id: number }>(
-      `/libraries/${libraryId}/special-days/${id}/`,
+      `/library/special-days/${id}/`,
       'PATCH',
       data,
     ),
-  removeDay: (libraryId: number, id: number) =>
-    api<void>(`/libraries/${libraryId}/special-days/${id}/`, 'DELETE'),
+  removeDay: (id: number) =>
+    api<void>(`/library/special-days/${id}/`, 'DELETE'),
 }
 
 export const librariesApi = {
-  list: (q = '') => api<LibrarySummary[]>(`/libraries/${query({ q })}`),
-  detail: (id: number) => api<LibraryDetail>(`/libraries/${id}/`),
-  /** The person's standing with one library: member, request pending or rejected. */
-  membership: (id: number) => api<LibrarySummary>(`/libraries/${id}/membership/`),
-  /** policyVersion: the library's privacy policy version the person read and accepted. */
-  join: (id: number, policyVersion?: number) =>
-    api<JoinResult | undefined>(
-      `/libraries/${id}/join/`,
-      'POST',
-      policyVersion === undefined ? undefined : { policy_version: policyVersion },
-    ),
-  leave: (id: number) => api<void>(`/libraries/${id}/leave/`, 'POST'),
+  detail: () => api<LibraryDetail>('/library/'),
+  /** Staff-only accounts, and members aged 15-17 asking again after a refusal. */
+  becomeMember: () => api<JoinResult | undefined>('/library/membership/', 'POST'),
+  registration: () => api<LibraryRegistration>('/library/registration/'),
+  updateRegistration: (data: Partial<LibraryRegistrationInput>) =>
+    api<LibraryRegistration>('/library/registration/', 'PATCH', data),
 
-  staff: (libraryId: number) => api<StaffEntry[]>(`/libraries/${libraryId}/staff/`),
-  addStaff: (libraryId: number, data: PersonInvite & { role: StaffRole }) =>
-    api<StaffEntry>(`/libraries/${libraryId}/staff/`, 'POST', data),
+  staff: () => api<StaffEntry[]>(`/library/staff/`),
+  addStaff: (data: PersonInvite & { role: StaffRole }) =>
+    api<StaffEntry>(`/library/staff/`, 'POST', data),
   updateStaff: (
-    libraryId: number,
     staffId: number,
     data: { role?: StaffRole; is_active?: boolean },
-  ) => api<StaffEntry>(`/libraries/${libraryId}/staff/${staffId}/`, 'PATCH', data),
-  sendPasswordLink: (libraryId: number, staffId: number) =>
-    api<void>(`/libraries/${libraryId}/staff/${staffId}/send-password-link/`, 'POST'),
+  ) => api<StaffEntry>(`/library/staff/${staffId}/`, 'PATCH', data),
+  sendPasswordLink: (staffId: number) =>
+    api<void>(`/library/staff/${staffId}/send-password-link/`, 'POST'),
 
-  requests: (libraryId: number) =>
-    api<MembershipRequest[]>(`/libraries/${libraryId}/membership-requests/`),
-  approveRequest: (libraryId: number, requestId: number) =>
-    api<void>(`/libraries/${libraryId}/membership-requests/${requestId}/approve/`, 'POST', {
+  requests: () =>
+    api<MembershipRequest[]>(`/library/membership-requests/`),
+  approveRequest: (requestId: number) =>
+    api<void>(`/library/membership-requests/${requestId}/approve/`, 'POST', {
       guardian_authorized: true,
     }),
-  rejectRequest: (libraryId: number, requestId: number, reason: string) =>
-    api<void>(`/libraries/${libraryId}/membership-requests/${requestId}/reject/`, 'POST', {
+  rejectRequest: (requestId: number, reason: string) =>
+    api<void>(`/library/membership-requests/${requestId}/reject/`, 'POST', {
       reason,
     }),
 
   myBlocks: () => api<MyBlock[]>('/blocks/'),
-  block: (libraryId: number, userId: number, data: { reason: string; ends_on: string | null }) =>
-    api<MemberBlock>(`/libraries/${libraryId}/members/${userId}/block/`, 'POST', data),
-  liftBlock: (libraryId: number, blockId: number) =>
-    api<MemberBlock>(`/libraries/${libraryId}/blocks/${blockId}/lift/`, 'POST'),
-}
-
-export const platformApi = {
-  libraries: (q = '') => api<PlatformLibrary[]>(`/platform/libraries/${query({ q })}`),
-  createLibrary: (data: PlatformLibraryInput & { owner: PersonInvite }) =>
-    api<PlatformLibrary>('/platform/libraries/', 'POST', data),
-  updateLibrary: (id: number, data: Partial<PlatformLibraryInput> & { is_active?: boolean }) =>
-    api<PlatformLibrary>(`/platform/libraries/${id}/`, 'PATCH', data),
+  block: (userId: number, data: { reason: string; ends_on: string | null }) =>
+    api<MemberBlock>(`/library/members/${userId}/block/`, 'POST', data),
+  liftBlock: (blockId: number) =>
+    api<MemberBlock>(`/library/blocks/${blockId}/lift/`, 'POST'),
 }

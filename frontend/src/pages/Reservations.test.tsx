@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import App from '../App'
 import { MARIA, mockApi, renderWithProviders } from '../test/render'
 
-const MEMBER = { ...MARIA, memberships: [{ library_id: 2, library_name: 'Central' }] }
+const MEMBER = { ...MARIA, membership: { status: 'member' as const, rejection_reason: null } }
 const RULES = {
   loan_days: 7,
   renewals_allowed: 1,
@@ -65,16 +65,16 @@ describe('waiting lines', () => {
     let joined = false
     mockApi({
       'GET /api/auth/me/': { body: MEMBER },
-      'GET /api/libraries/2/books/7/': () => ({
+      'GET /api/library/books/7/': () => ({
         body: joined ? { ...BOOK, my_reservation: { id: 9, position: 2, blocked: null } } : BOOK,
       }),
-      'GET /api/libraries/2/loan-settings/': { body: RULES },
-      'POST /api/libraries/2/books/7/reserve/': () => {
+      'GET /api/library/loan-settings/': { body: RULES },
+      'POST /api/library/books/7/reserve/': () => {
         joined = true
         return { status: 201, body: reservation() }
       },
     })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog/7' })
+    renderWithProviders(<App />, { route: '/catalog/7' })
     await user.click(await screen.findByRole('button', { name: 'Entrar na fila de espera' }))
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText(/Nenhum exemplar está livre agora/)).toBeInTheDocument()
@@ -87,7 +87,7 @@ describe('waiting lines', () => {
   it('tells a member they would be skipped, and why', async () => {
     mockApi({
       'GET /api/auth/me/': { body: MEMBER },
-      'GET /api/libraries/2/books/7/': {
+      'GET /api/library/books/7/': {
         body: {
           ...BOOK,
           my_reservation: {
@@ -98,7 +98,7 @@ describe('waiting lines', () => {
         },
       },
     })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog/7' })
+    renderWithProviders(<App />, { route: '/catalog/7' })
     expect(await screen.findByText('Você é o 1º da fila')).toBeInTheDocument()
     expect(
       screen.getByText(/você seria pulado \(sem perder o lugar\): Você já tem 5 itens/),
@@ -162,14 +162,12 @@ describe('waiting lines', () => {
       'GET /api/auth/me/': {
         body: {
           ...MARIA,
-          staff_roles: [
-            { library_id: 2, library_name: 'Central', role: 'worker', pending_requests: 0 },
-          ],
+          staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
         },
       },
-      'GET /api/libraries/2/books/7/': { body: { ...BOOK, queue_length: 2 } },
-      'GET /api/libraries/2/books/7/copies/': { body: [] },
-      'GET /api/libraries/2/books/7/queue/': {
+      'GET /api/library/books/7/': { body: { ...BOOK, queue_length: 2 } },
+      'GET /api/library/books/7/copies/': { body: [] },
+      'GET /api/library/books/7/queue/': {
         body: [
           {
             ...reservation({
@@ -185,42 +183,12 @@ describe('waiting lines', () => {
         ],
       },
     })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog/7' })
+    renderWithProviders(<App />, { route: '/catalog/7' })
     await user.click(await screen.findByRole('button', { name: 'Fila de espera (2)' }))
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('Bruno Teste')).toBeInTheDocument()
     expect(within(dialog).getByText(/Não pode pegar agora: Tem item atrasado/)).toBeInTheDocument()
     expect(within(dialog).getByText('Carla Teste')).toBeInTheDocument()
-  })
-
-  it('leaving a library warns about what is cancelled and what blocks it', async () => {
-    const user = userEvent.setup()
-    mockApi({
-      'GET /api/auth/me/': { body: MEMBER },
-      'GET /api/libraries/': {
-        body: [
-          {
-            id: 2,
-            name: 'Central',
-            city: 'São Paulo',
-            state: 'SP',
-            is_member: true,
-            request_status: null,
-            rejection_reason: null,
-          },
-        ],
-      },
-      'GET /api/loans/': { body: [] },
-      'GET /api/fines/': { body: [] },
-      'GET /api/reservations/': { body: [reservation()] },
-    })
-    renderWithProviders(<App />, { route: '/libraries' })
-    await user.click(await screen.findByRole('button', { name: 'Sair da biblioteca' }))
-    const dialog = await screen.findByRole('dialog')
-    expect(
-      await within(dialog).findByText('Você sairá da fila de espera em que está.'),
-    ).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'Sair da biblioteca' })).toBeEnabled()
   })
 
   it('the Filas page lists titles with people waiting and opens the line', async () => {
@@ -229,12 +197,10 @@ describe('waiting lines', () => {
       'GET /api/auth/me/': {
         body: {
           ...MARIA,
-          staff_roles: [
-            { library_id: 2, library_name: 'Central', role: 'worker', pending_requests: 0 },
-          ],
+          staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
         },
       },
-      'GET /api/libraries/2/queues/': {
+      'GET /api/library/queues/': {
         body: [
           {
             item: ITEM,
@@ -259,7 +225,7 @@ describe('waiting lines', () => {
           },
         ],
       },
-      'GET /api/libraries/2/issues/11/queue/': {
+      'GET /api/library/issues/11/queue/': {
         body: [
           {
             ...reservation({ position: 1 }),
@@ -268,7 +234,7 @@ describe('waiting lines', () => {
         ],
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/queues' })
+    renderWithProviders(<App />, { route: '/staff/queues' })
     expect(await screen.findByText('2 na fila')).toBeInTheDocument()
     expect(screen.getByText('Revista · Nº 200')).toBeInTheDocument()
     expect(screen.getByText(/Próxima devolução prevista: .*14\/12/)).toBeInTheDocument()

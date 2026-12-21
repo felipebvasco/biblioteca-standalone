@@ -5,7 +5,7 @@ from apps.core.br import validate_phone
 from apps.libraries.models import LibraryCard
 
 from . import services
-from .models import DataProtectionOfficer, DataRequest, LibraryPolicy
+from .models import DataProtectionOfficer, DataRequest
 
 
 class DpoSerializer(serializers.ModelSerializer):
@@ -26,47 +26,6 @@ class DpoSerializer(serializers.ModelSerializer):
             except DjangoValidationError as exc:
                 raise serializers.ValidationError(exc.messages) from exc
         return digits
-
-
-class PolicySerializer(serializers.ModelSerializer):
-    """A version in the active language (members, and the join flow)."""
-
-    content = serializers.SerializerMethodField()
-    changes = serializers.SerializerMethodField()
-
-    class Meta:
-        model = LibraryPolicy
-        fields = ["version", "published_at", "content", "changes"]
-
-    def get_content(self, policy: LibraryPolicy) -> str:
-        return policy.localized("content")
-
-    def get_changes(self, policy: LibraryPolicy) -> str:
-        return policy.localized("changes")
-
-
-class PolicyAdminSerializer(serializers.ModelSerializer):
-    """Both languages, for the staff editor."""
-
-    published_by = serializers.CharField(source="published_by.full_name", default=None)
-
-    class Meta:
-        model = LibraryPolicy
-        fields = [
-            "version",
-            "published_at",
-            "published_by",
-            "content_pt",
-            "content_en",
-            "changes_pt",
-            "changes_en",
-        ]
-
-
-class PolicyVersionSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = LibraryPolicy
-        fields = ["version", "published_at"]
 
 
 class MyRequestSerializer(serializers.ModelSerializer):

@@ -3,18 +3,18 @@ from datetime import timedelta
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.translation import gettext as _
 from rest_framework import status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.pagination import PageNumberPagination
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.audit.log import record
 from apps.audit.models import Action
-from apps.libraries.access import MANAGEMENT_ROLES, HasLibraryRole, active_memberships
-from apps.libraries.models import LibraryMember
+from apps.libraries.access import MANAGEMENT_ROLES, HasLibraryRole, staff_role_in
+from apps.libraries.models import LibraryMember, StaffRole
 from apps.libraries.services import RuleViolation
 from apps.libraries.views import LibraryScopedMixin, rule_error
 
@@ -24,15 +24,11 @@ from .models import (
     OPEN_STATUSES,
     DataProtectionOfficer,
     DataRequest,
-    LibraryPolicy,
     RequestKind,
 )
 from .serializers import (
     DpoSerializer,
     MyRequestSerializer,
-    PolicyAdminSerializer,
-    PolicySerializer,
-    PolicyVersionSerializer,
     StaffRequestDetailSerializer,
     StaffRequestSerializer,
     with_cards,
@@ -55,17 +51,13 @@ def _dpo_data(library) -> dict | None:
 
 
 class LibraryPrivacy(LibraryScopedMixin, APIView):
-    """The library's privacy page: DPO, current policy and, for members, their requests.
+    """The privacy page: the DPO (public, LGPD art. 41 § 1), the request kinds and, for a
+    logged-in person, their requests. The policy itself is the legal document (apps.legal)."""
 
-    Open to any signed-in person, unlike the library's contact page: the DPO's contact must
-    be public (LGPD art. 41 § 1) and the policy is read before joining."""
+    permission_classes = [AllowAny]
 
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         library = self.get_library()
-        policy = services.current_policy(library)
-        consent = services.accepted(request.user, policy) if policy else None
         can_request = services.can_request(request.user, library)
         requests = (
             DataRequest.objects.filter(library=library, member=request.user)
@@ -74,11 +66,8 @@ class LibraryPrivacy(LibraryScopedMixin, APIView):
         )
         return Response(
             {
-                "library": {"id": library.pk, "name": library.name, "email": library.email},
+                "library": {"name": library.brand_name, "email": library.email},
                 "dpo": _dpo_data(library),
-                "policy": PolicySerializer(policy).data if policy else None,
-                "accepted_at": consent.accepted_at if consent else None,
-                "is_member": active_memberships(request.user).filter(library=library).exists(),
                 "can_request": can_request,
                 "kinds": [
                     {
@@ -93,44 +82,10 @@ class LibraryPrivacy(LibraryScopedMixin, APIView):
         )
 
 
-class PolicyVersion(LibraryScopedMixin, APIView):
-    """An earlier (or the current) version, to read. Policies are public."""
-
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request: Request, library_id: int, version: int) -> Response:
-        policy = get_object_or_404(LibraryPolicy, library=self.get_library(), version=version)
-        return Response(PolicySerializer(policy).data)
-
-
-class AcceptPolicy(LibraryScopedMixin, APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request: Request, library_id: int) -> Response:
-        library = self.get_library()
-        if not active_memberships(request.user).filter(library=library).exists():
-            return Response(
-                {"detail": _("You are not a member of this library.")},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        policy = services.current_policy(library)
-        if policy is None or str(request.data.get("version")) != str(policy.version):
-            # A newer version came out while the member was reading: show it first.
-            return Response(
-                {
-                    "code": "policy_changed",
-                    "detail": _("The policy changed in the meantime. Read the new version."),
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-        services.accept_policy(request.user, policy, request._request)
-        return Response({"version": policy.version}, status=status.HTTP_200_OK)
-
-
 class MyRequests(LibraryScopedMixin, APIView):
     permission_classes = [IsAuthenticated]
 
-    def post(self, request: Request, library_id: int) -> Response:
+    def post(self, request: Request) -> Response:
         try:
             data_request = services.create_request(
                 request.user,
@@ -152,7 +107,7 @@ class RequestPagination(PageNumberPagination):
 
 
 class StaffRequestList(ManagementMixin, APIView):
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         library = self.get_library()
         chosen = request.query_params.get("status", "open")
         if chosen not in FILTERS:
@@ -204,7 +159,7 @@ class RequestMixin(ManagementMixin):
 
 
 class StaffRequestDetail(RequestMixin, APIView):
-    def get(self, request: Request, library_id: int, pk: int) -> Response:
+    def get(self, request: Request, pk: int) -> Response:
         data_request = self.get_request()
         record(
             Action.PERSONAL_DATA_VIEWED,
@@ -216,7 +171,7 @@ class StaffRequestDetail(RequestMixin, APIView):
         )
         return Response(self._data(data_request))
 
-    def patch(self, request: Request, library_id: int, pk: int) -> Response:
+    def patch(self, request: Request, pk: int) -> Response:
         """Save the answer as a draft (nothing is sent)."""
         try:
             data_request = services.save_draft(
@@ -228,7 +183,7 @@ class StaffRequestDetail(RequestMixin, APIView):
 
 
 class StaffRequestStatus(RequestMixin, APIView):
-    def post(self, request: Request, library_id: int, pk: int) -> Response:
+    def post(self, request: Request, pk: int) -> Response:
         try:
             data_request = services.change_status(
                 self.get_request(),
@@ -242,47 +197,36 @@ class StaffRequestStatus(RequestMixin, APIView):
         return Response(self._data(data_request))
 
 
-class StaffPolicy(ManagementMixin, APIView):
-    """The current version in both languages, the list of versions, and publishing."""
+class StaffDpo(ManagementMixin, APIView):
+    """Owners and managers see the DPO and how many members accepted the privacy policy in
+    force; only owners change the DPO."""
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
+        from apps.legal.models import Consent, DocumentKind, LegalDocument
+
         library = self.get_library()
-        policies = LibraryPolicy.objects.filter(library=library).select_related("published_by")
-        current = policies.first()
         members = LibraryMember.objects.filter(library=library, is_active=True)
+        policy = (
+            LegalDocument.objects.filter(kind=DocumentKind.PRIVACY).order_by("-version").first()
+        )
+        accepted = (
+            Consent.objects.filter(document=policy, user__in=members.values("user")).count()
+            if policy
+            else 0
+        )
         return Response(
             {
-                "current": PolicyAdminSerializer(current).data if current else None,
-                "versions": PolicyVersionSerializer(policies, many=True).data,
-                # How many current members accepted the version in force.
-                "accepted_by": (
-                    current.consents.filter(user__in=members.values("user")).count()
-                    if current
-                    else 0
-                ),
+                "dpo": _dpo_data(library),
+                "policy_version": policy.version if policy else None,
+                "accepted_by": accepted,
                 "members": members.count(),
+                "can_edit": staff_role_in(request.user, library) == StaffRole.OWNER,
             }
         )
 
-    def post(self, request: Request, library_id: int) -> Response:
-        fields = ("content_pt", "content_en", "changes_pt", "changes_en")
-        try:
-            policy = services.publish_policy(
-                self.get_library(),
-                request.user,
-                request._request,
-                **{f: str(request.data.get(f, "")) for f in fields},
-            )
-        except RuleViolation as exc:
-            return rule_error(exc)
-        return Response(PolicyAdminSerializer(policy).data, status=status.HTTP_201_CREATED)
-
-
-class StaffDpo(ManagementMixin, APIView):
-    def get(self, request: Request, library_id: int) -> Response:
-        return Response({"dpo": _dpo_data(self.get_library())})
-
-    def put(self, request: Request, library_id: int) -> Response:
+    def put(self, request: Request) -> Response:
+        if staff_role_in(request.user, self.get_library()) != StaffRole.OWNER:
+            raise PermissionDenied()
         serializer = DpoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         dpo = services.save_dpo(

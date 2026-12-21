@@ -71,52 +71,13 @@ LIBRARY_FIELDS = [
 ]
 
 
-class OwnerInviteSerializer(serializers.Serializer):
-    cpf = serializers.CharField()
-    full_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
-    email = serializers.EmailField(required=False, allow_blank=True)
-
-    def validate_cpf(self, value: str) -> str:
-        cpf = only_digits(value)
-        _check(validate_cpf, cpf)
-        return cpf
-
-    def validate_email(self, value: str) -> str:
-        return value.strip().lower()
-
-
-class PlatformLibrarySerializer(LibraryDataMixin):
-    """Platform admin view: library data and owners' names (no member data)."""
-
-    owners = serializers.SerializerMethodField()
-    owner = OwnerInviteSerializer(write_only=True, required=False)
+class LibraryRegistrationSerializer(LibraryDataMixin):
+    """The library's registration data, edited by owners."""
 
     class Meta:
         model = Library
-        fields = [*LIBRARY_FIELDS, "is_active", "created_at", "owners", "owner"]
-        read_only_fields = ["id", "created_at", "owners"]
-
-    def get_owners(self, library: Library) -> list[dict]:
-        staff = library.staff.filter(role=StaffRole.OWNER, is_active=True).select_related("user")
-        return [{"full_name": s.user.full_name, "email": s.user.email} for s in staff]
-
-    def validate(self, attrs: dict) -> dict:
-        if self.instance is None and "owner" not in attrs:
-            raise serializers.ValidationError({"owner": _("A new library needs an owner.")})
-        return attrs
-
-
-class LibraryListSerializer(serializers.ModelSerializer):
-    """What a visitor sees when choosing a library to join."""
-
-    is_member = serializers.BooleanField(read_only=True)
-    # The visitor's latest request (members aged 15-17): pending, approved, rejected...
-    request_status = serializers.CharField(read_only=True, allow_null=True)
-    rejection_reason = serializers.CharField(read_only=True, allow_null=True)
-
-    class Meta:
-        model = Library
-        fields = ["id", "name", "city", "state", "is_member", "request_status", "rejection_reason"]
+        fields = [*LIBRARY_FIELDS, "created_at"]
+        read_only_fields = ["id", "created_at"]
 
 
 class MembershipRequestSerializer(serializers.ModelSerializer):
@@ -162,9 +123,18 @@ class RejectRequestSerializer(serializers.Serializer):
 
 
 class LibraryDetailSerializer(serializers.ModelSerializer):
+    """Public data of the library: anyone can see it (also before logging in)."""
+
+    branding = serializers.SerializerMethodField()
+
     class Meta:
         model = Library
-        fields = [f for f in LIBRARY_FIELDS if f != "cnpj"]
+        fields = [*(f for f in LIBRARY_FIELDS if f != "cnpj"), "branding"]
+
+    def get_branding(self, library: Library) -> dict:
+        from .branding import branding_data
+
+        return branding_data(library)
 
 
 class StaffUserSerializer(serializers.Serializer):
@@ -185,8 +155,19 @@ class StaffSerializer(serializers.ModelSerializer):
         return not staff.user.has_usable_password()
 
 
-class StaffCreateSerializer(OwnerInviteSerializer):
+class StaffCreateSerializer(serializers.Serializer):
+    cpf = serializers.CharField()
+    full_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
     role = serializers.ChoiceField(choices=StaffRole.choices)
+
+    def validate_cpf(self, value: str) -> str:
+        cpf = only_digits(value)
+        _check(validate_cpf, cpf)
+        return cpf
+
+    def validate_email(self, value: str) -> str:
+        return value.strip().lower()
 
 
 class StaffUpdateSerializer(serializers.Serializer):
@@ -213,14 +194,11 @@ class MemberBlockSerializer(serializers.ModelSerializer):
 
 
 class MyBlockSerializer(serializers.ModelSerializer):
-    """A block as the member sees it: which library, why and until when."""
-
-    library_id = serializers.IntegerField(read_only=True)
-    library_name = serializers.CharField(source="library.name", read_only=True)
+    """A block as the member sees it: why and until when."""
 
     class Meta:
         model = MemberBlock
-        fields = ["id", "library_id", "library_name", "reason", "ends_on", "created_at"]
+        fields = ["id", "reason", "ends_on", "created_at"]
 
 
 class BrandingSerializer(serializers.ModelSerializer):

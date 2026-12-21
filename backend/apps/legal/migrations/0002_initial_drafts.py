@@ -1,6 +1,6 @@
 """Publish the draft Terms of Use and Privacy Policy (apps/legal/drafts) as version 1.
 
-Later versions are published from the app by the platform admin, never by editing
+Later versions are published from the app by the library's owners, never by editing
 these files: a published version is a record of what people agreed to.
 """
 

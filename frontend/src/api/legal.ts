@@ -23,7 +23,7 @@ export interface PendingDocument {
   first_acceptance: boolean
 }
 
-export interface PlatformDocument {
+export interface OwnerDocument {
   id: number
   kind: DocumentKind
   version: number
@@ -37,8 +37,8 @@ export interface PlatformDocument {
   published_by_name: string
 }
 
-export type PlatformDocumentInput = Omit<
-  PlatformDocument,
+export type OwnerDocumentInput = Omit<
+  OwnerDocument,
   'id' | 'version' | 'published_at' | 'published_by_name'
 >
 
@@ -47,9 +47,9 @@ export const legalApi = {
   document: (kind: DocumentKind) => api<LegalDocument>(`/legal/documents/${kind}/`),
   accept: (documentIds: number[]) =>
     api<void>('/legal/accept/', 'POST', { document_ids: documentIds }),
-  platformList: () => api<PlatformDocument[]>('/platform/legal/'),
-  publish: (data: PlatformDocumentInput) =>
-    api<PlatformDocument>('/platform/legal/', 'POST', data),
+  ownerList: () => api<OwnerDocument[]>('/library/legal/'),
+  publish: (data: OwnerDocumentInput) =>
+    api<OwnerDocument>('/library/legal/', 'POST', data),
 }
 
 export const DOCUMENT_PATHS: Record<DocumentKind, string> = {

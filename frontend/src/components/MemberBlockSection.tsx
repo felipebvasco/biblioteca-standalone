@@ -12,7 +12,6 @@ import { DateField } from './DateField'
 const REASON_MAX = 500
 
 interface Props {
-  libraryId: number
   member: { id: number; full_name: string; is_minor: boolean }
   block: MemberBlock | null
   pastBlocks: MemberBlock[]
@@ -20,7 +19,7 @@ interface Props {
 }
 
 /** In the Balcão member panel: the member's block, with buttons to block or lift it. */
-export function MemberBlockSection({ libraryId, member, block, pastBlocks, onChange }: Props) {
+export function MemberBlockSection({ member, block, pastBlocks, onChange }: Props) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const [open, setOpen] = useState(false)
@@ -64,7 +63,7 @@ export function MemberBlockSection({ libraryId, member, block, pastBlocks, onCha
   const blockAction = () =>
     run(
       () =>
-        librariesApi.block(libraryId, member.id, {
+        librariesApi.block(member.id, {
           reason: reason.trim(),
           ends_on: endsOn || null,
         }),
@@ -96,7 +95,7 @@ export function MemberBlockSection({ libraryId, member, block, pastBlocks, onCha
                 loading={busy}
                 onClick={() =>
                   void run(
-                    () => librariesApi.liftBlock(libraryId, block.id),
+                    () => librariesApi.liftBlock(block.id),
                     t('blocks.lifted', { name: member.full_name }),
                   )
                 }
