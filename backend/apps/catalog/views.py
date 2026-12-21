@@ -116,7 +116,7 @@ class IsbnLookup(StaffMixin, APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "isbn"
 
-    def get(self, request: Request, library_id: int, value: str) -> Response:
+    def get(self, request: Request, value: str) -> Response:
         try:
             code = isbn.normalize_isbn(value)
         except isbn.InvalidIsbn:
@@ -166,7 +166,7 @@ class IsbnLookup(StaffMixin, APIView):
 class StashedCover(StaffMixin, APIView):
     """Preview of a looked-up cover before the book is saved."""
 
-    def get(self, request: Request, library_id: int, token: str):
+    def get(self, request: Request, token: str):
         from django.http import HttpResponse
 
         jpeg = services.stashed_cover(token)
@@ -206,7 +206,7 @@ class BookListCreate(LibraryScopedMixin, APIView):
 
     permission_classes = [IsAuthenticated]
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         library = self.get_library()
         is_staff = staff_role_in(request.user, library) is not None
         books = (
@@ -250,7 +250,7 @@ class BookListCreate(LibraryScopedMixin, APIView):
         response.data["library"] = {"id": library.pk, "name": library.name, "is_staff": is_staff}
         return response
 
-    def post(self, request: Request, library_id: int) -> Response:
+    def post(self, request: Request) -> Response:
         library = self.get_library()
         if staff_role_in(request.user, library) is None:
             return Response(status=status.HTTP_403_FORBIDDEN)
@@ -287,7 +287,7 @@ class BookDetail(LibraryScopedMixin, APIView):
             books = books.filter(is_active=True)
         return get_object_or_404(with_copy_counts(books), pk=self.kwargs["book_id"])
 
-    def get(self, request: Request, library_id: int, book_id: int) -> Response:
+    def get(self, request: Request, book_id: int) -> Response:
         book = self.get_book(request)
         data = BookDetailSerializer(book, context={"request": request}).data
         mine = my_open_loans(request.user, copy__book=book)
@@ -298,7 +298,7 @@ class BookDetail(LibraryScopedMixin, APIView):
             data["local_only_impact"] = local_only_impact([book])
         return Response(data)
 
-    def patch(self, request: Request, library_id: int, book_id: int) -> Response:
+    def patch(self, request: Request, book_id: int) -> Response:
         library = self.get_library()
         if staff_role_in(request.user, library) is None:
             return Response(status=status.HTTP_403_FORBIDDEN)
@@ -338,7 +338,7 @@ class BookDetail(LibraryScopedMixin, APIView):
 class BookCover(StaffMixin, APIView):
     parser_classes = [MultiPartParser]
 
-    def post(self, request: Request, library_id: int, book_id: int) -> Response:
+    def post(self, request: Request, book_id: int) -> Response:
         book = self.get_book()
         upload = request.FILES.get("cover")
         if upload is None:
@@ -360,7 +360,7 @@ class BookCover(StaffMixin, APIView):
         )
         return Response({"cover_url": book.cover.url})
 
-    def delete(self, request: Request, library_id: int, book_id: int) -> Response:
+    def delete(self, request: Request, book_id: int) -> Response:
         book = self.get_book()
         if book.cover:
             book.cover.delete(save=True)
@@ -378,11 +378,11 @@ class BookCover(StaffMixin, APIView):
 
 
 class CopyListCreate(StaffMixin, APIView):
-    def get(self, request: Request, library_id: int, book_id: int) -> Response:
+    def get(self, request: Request, book_id: int) -> Response:
         copies = self.get_book().copies.order_by("registration_number")
         return Response(CopySerializer(copies, many=True).data)
 
-    def post(self, request: Request, library_id: int, book_id: int) -> Response:
+    def post(self, request: Request, book_id: int) -> Response:
         book = self.get_book()
         serializer = CopyCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -400,7 +400,7 @@ class CopyListCreate(StaffMixin, APIView):
 
 
 class CopyDetail(StaffMixin, APIView):
-    def patch(self, request: Request, library_id: int, copy_id: int) -> Response:
+    def patch(self, request: Request, copy_id: int) -> Response:
         copy = get_object_or_404(Copy, pk=copy_id, library=self.get_library())
         before = {"condition": copy.condition, "is_active": copy.is_active}
         serializer = CopyUpdateSerializer(copy, data=request.data, partial=True)
@@ -443,7 +443,7 @@ class CopyDetail(StaffMixin, APIView):
 class CopyHistory(StaffMixin, APIView):
     """Every condition the copy was found in, newest first, with who and on which loan."""
 
-    def get(self, request: Request, library_id: int, copy_id: int) -> Response:
+    def get(self, request: Request, copy_id: int) -> Response:
         copy = get_object_or_404(Copy, pk=copy_id, library=self.get_library())
         entries = copy.condition_log.select_related("changed_by", "loan__member")
         return Response(
@@ -472,11 +472,11 @@ class GenreListCreate(LibraryScopedMixin, APIView):
 
     permission_classes = [IsAuthenticated]
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         genres = Genre.objects.filter(genres_for(self.get_library()), is_active=True)
         return Response(GenreSerializer(sorted(genres, key=lambda g: g.name), many=True).data)
 
-    def post(self, request: Request, library_id: int) -> Response:
+    def post(self, request: Request) -> Response:
         library = self.get_library()
         if staff_role_in(request.user, library) not in {StaffRole.OWNER, StaffRole.MANAGER}:
             return Response(status=status.HTTP_403_FORBIDDEN)

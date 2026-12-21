@@ -43,7 +43,7 @@ class AcceptSerializer(serializers.Serializer):
     document_ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
 
 
-class PlatformDocumentSerializer(serializers.ModelSerializer):
+class OwnerDocumentSerializer(serializers.ModelSerializer):
     published_by_name = serializers.CharField(
         source="published_by.full_name", read_only=True, default=""
     )

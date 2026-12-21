@@ -2,9 +2,7 @@
 
 ## 1. Quem somos
 
-A plataforma **Hub dos Livros** ("Plataforma") é operada por **[RAZÃO SOCIAL DO OPERADOR], CNPJ [CNPJ DO OPERADOR]**, com sede em [ENDEREÇO].
-
-A Plataforma é usada por **bibliotecas particulares independentes**. Cada biblioteca decide como usa os dados dos seus membros e é a **controladora** desses dados, nos termos da Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD). A Plataforma atua como **operadora**, tratando esses dados em nome das bibliotecas, e como **controladora** dos dados da sua conta na Plataforma (cadastro e acesso).
+A **[NOME DA BIBLIOTECA]**, **[RAZÃO SOCIAL], CNPJ [CNPJ]**, com sede em [ENDEREÇO] ("Biblioteca"), é a **controladora** dos seus dados pessoais, nos termos da Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD). O sistema que você usa é instalado e mantido pela própria Biblioteca, em [LOCAL DE HOSPEDAGEM].
 
 ## 2. Quais dados coletamos e por quê
 
@@ -20,7 +18,7 @@ A Plataforma é usada por **bibliotecas particulares independentes**. Cada bibli
 | Registros de acesso (data, hora e endereço IP) | Segurança e cumprimento do Marco Civil da Internet |
 | Histórico de empréstimos, reservas e multas | Prestar o serviço da biblioteca |
 
-Coletamos **somente** os dados necessários para essas finalidades. Pessoas cadastradas apenas como funcionárias de uma biblioteca informam somente CPF, nome e e-mail.
+Coletamos **somente** os dados necessários para essas finalidades. Pessoas cadastradas apenas como funcionárias da Biblioteca informam somente CPF, nome e e-mail.
 
 ## 3. Bases legais (art. 7º da LGPD)
 
@@ -31,16 +29,16 @@ Coletamos **somente** os dados necessários para essas finalidades. Pessoas cada
 
 ## 4. Com quem compartilhamos
 
-- **Bibliotecas das quais você é membro:** cada biblioteca vê apenas os dados dos seus próprios membros.
-- **Prestadores de serviço** necessários ao funcionamento, como hospedagem e envio de e-mails, que tratam os dados apenas conforme nossas instruções.
-- **Serviços de consulta de CEP** (BrasilAPI e ViaCEP): recebem apenas o CEP digitado, para preencher o endereço.
+- **Equipe da Biblioteca:** cada pessoa da equipe vê apenas o necessário para o seu trabalho, e o acesso a dados pessoais fica registrado.
+- **Prestadores de serviço** necessários ao funcionamento, como hospedagem e o servidor de e-mail da Biblioteca, que tratam os dados apenas conforme as instruções da Biblioteca.
+- **Serviços de consulta de CEP** (ViaCEP e BrasilAPI), quando ativados pela Biblioteca: recebem apenas o CEP digitado, para preencher o endereço.
 - **Autoridades**, quando exigido por lei ou ordem judicial.
 
 Não vendemos dados pessoais.
 
 ## 5. Por quanto tempo guardamos
 
-- **Dados da conta:** enquanto a conta estiver ativa. Se você excluir a conta, ela é desativada na hora e, depois de 30 (trinta) dias, nome, CPF, contatos e foto são apagados; o histórico de empréstimos fica, sem identificar você, para as estatísticas das bibliotecas.
+- **Dados da conta:** enquanto a conta estiver ativa. Se você excluir a conta, ela é desativada na hora e, depois de 30 (trinta) dias, nome, CPF, contatos e foto são apagados; o histórico de empréstimos fica, sem identificar você, para as estatísticas da Biblioteca.
 - **Registros de atividade e de acesso:** 1 (um) ano; o Marco Civil exige pelo menos 6 (seis) meses.
 - **Dados ligados a multas ou obrigações pendentes:** pelo tempo necessário para resolvê-las ou exigido por lei.
 
@@ -50,13 +48,13 @@ Depois desses prazos, os dados são excluídos ou anonimizados.
 
 Você pode, a qualquer momento: confirmar se tratamos seus dados; acessá-los; corrigir dados incompletos ou desatualizados; pedir anonimização, bloqueio ou eliminação de dados desnecessários; pedir a portabilidade; saber com quem compartilhamos; e revogar consentimentos.
 
-Em **Meu perfil** você corrige seus contatos e endereço, baixa uma cópia dos seus dados (PDF para ler ou JSON, para portabilidade) e exclui sua conta. A exclusão só é possível sem itens emprestados, multas em aberto ou função na equipe de uma biblioteca; se você entrar de novo em até 30 dias, ela é cancelada. Nome e data de nascimento são corrigidos no balcão da biblioteca, com documento.
+Em **Meu perfil** você corrige seus contatos e endereço, baixa uma cópia dos seus dados (PDF para ler ou JSON, para portabilidade) e exclui sua conta. A exclusão só é possível sem itens emprestados, multas em aberto ou função na equipe da Biblioteca; se você entrar de novo em até 30 dias, ela é cancelada. Nome e data de nascimento são corrigidos no balcão da Biblioteca, com documento.
 
-Para os demais pedidos, fale com o encarregado (seção 9). Pedidos sobre dados que uma biblioteca controla podem ser encaminhados a ela.
+Para os demais pedidos, use **Privacidade** no sistema ou fale com o encarregado (seção 9). Respondemos em até 15 (quinze) dias.
 
 ## 7. Menores de idade
 
-Pessoas de **15 a 17 anos** podem criar a conta informando os dados de um responsável legal. Para entrar em cada biblioteca, é preciso a aprovação da equipe, depois que o responsável autorizar pessoalmente. O responsável recebe por e-mail os avisos de aprovação, de atraso e de multas. Ao completar 18 anos, a conta passa a ser de adulto e os dados do responsável são apagados. O tratamento é feito sempre no **melhor interesse** do adolescente (art. 14 da LGPD). Não é permitido o cadastro de menores de 15 anos.
+Pessoas de **15 a 17 anos** podem criar a conta informando os dados de um responsável legal. A filiação depende da aprovação da equipe, depois que o responsável autorizar pessoalmente. O responsável recebe por e-mail os avisos de aprovação, de atraso e de multas. Ao completar 18 anos, a conta passa a ser de adulto e os dados do responsável são apagados. O tratamento é feito sempre no **melhor interesse** do adolescente (art. 14 da LGPD). Não é permitido o cadastro de menores de 15 anos.
 
 ## 8. Segurança
 
@@ -64,12 +62,12 @@ Usamos medidas técnicas e administrativas para proteger seus dados, entre elas:
 
 ## 9. Encarregado (DPO)
 
-**[NOME DO ENCARREGADO]** — **[E-MAIL DO ENCARREGADO]**
+**[NOME DO ENCARREGADO]** — **[E-MAIL DO ENCARREGADO]** [TELEFONE DO ENCARREGADO]
 
 ## 10. Transferência internacional
 
-**[A DEFINIR quando a hospedagem for escolhida.]** Se dados forem armazenados fora do Brasil, isso ocorrerá apenas nas hipóteses do art. 33 da LGPD.
+**[A DEFINIR conforme o local de hospedagem escolhido pela Biblioteca.]** Se dados forem armazenados fora do Brasil, isso ocorrerá apenas nas hipóteses do art. 33 da LGPD.
 
 ## 11. Alterações nesta política
 
-Quando esta política mudar, mostraremos um resumo das mudanças no seu próximo acesso e pediremos que você concorde para continuar usando a Plataforma.
+Quando esta política mudar, mostraremos um resumo das mudanças no seu próximo acesso e pediremos que você concorde para continuar usando o sistema.

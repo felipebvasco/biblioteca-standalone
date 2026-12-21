@@ -59,7 +59,7 @@ class ScheduleMixin(LibraryScopedMixin):
 
 
 class Schedule(ScheduleMixin, APIView):
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         role = self.role(request)
         library = self.get_library()
         can_edit = role in {StaffRole.OWNER, StaffRole.MANAGER}
@@ -75,7 +75,7 @@ class Schedule(ScheduleMixin, APIView):
             }
         )
 
-    def put(self, request: Request, library_id: int) -> Response:
+    def put(self, request: Request) -> Response:
         """The weekly hours, all 7 days at once."""
         self.require_editor(request)
         library = self.get_library()
@@ -99,7 +99,7 @@ class Schedule(ScheduleMixin, APIView):
                 ],
                 deadlines_moved=moved,
             )
-        return self.get(request, library_id)
+        return self.get(request)
 
 
 def _hm(value) -> str | None:
@@ -110,7 +110,7 @@ class SpecialDayImpact(ScheduleMixin, APIView):
     """Before adding a closure: how many returns and pickups fall inside it (and would
     move), and the first open day after it."""
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         from apps.loans.models import Loan, LoanStatus
 
         self.require_editor(request)
@@ -136,7 +136,7 @@ class SpecialDayImpact(ScheduleMixin, APIView):
 
 
 class SpecialDayList(ScheduleMixin, APIView):
-    def post(self, request: Request, library_id: int) -> Response:
+    def post(self, request: Request) -> Response:
         self.require_editor(request)
         library = self.get_library()
         serializer = SpecialDaySerializer(data=request.data)
@@ -180,7 +180,7 @@ class SpecialDayDetail(ScheduleMixin, APIView):
             SpecialDay, pk=special_id, library=self.get_library(), is_active=True
         )
 
-    def patch(self, request: Request, library_id: int, special_id: int) -> Response:
+    def patch(self, request: Request, special_id: int) -> Response:
         self.require_editor(request)
         special = self.get_special(special_id)
         serializer = SpecialDaySerializer(special, data=request.data, partial=True)
@@ -198,7 +198,7 @@ class SpecialDayDetail(ScheduleMixin, APIView):
             )
         return Response(SpecialDaySerializer(special).data)
 
-    def delete(self, request: Request, library_id: int, special_id: int) -> Response:
+    def delete(self, request: Request, special_id: int) -> Response:
         """Kept as history; deadlines already moved stay where they are."""
         self.require_editor(request)
         special = self.get_special(special_id)

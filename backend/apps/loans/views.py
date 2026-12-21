@@ -59,7 +59,7 @@ def loans_qs():
 class RequestBookLoan(LibraryScopedMixin, APIView):
     permission_classes = [IsAuthenticated]
 
-    def post(self, request: Request, library_id: int, book_id: int) -> Response:
+    def post(self, request: Request, book_id: int) -> Response:
         book = get_object_or_404(Book, pk=book_id, library=self.get_library())
         return _request(request, book)
 
@@ -67,7 +67,7 @@ class RequestBookLoan(LibraryScopedMixin, APIView):
 class RequestIssueLoan(LibraryScopedMixin, APIView):
     permission_classes = [IsAuthenticated]
 
-    def post(self, request: Request, library_id: int, issue_id: int) -> Response:
+    def post(self, request: Request, issue_id: int) -> Response:
         issue = get_object_or_404(
             Issue.objects.select_related("magazine"),
             pk=issue_id,
@@ -151,14 +151,14 @@ def _issue(view, issue_id: int) -> Issue:
 class ReserveBook(LibraryScopedMixin, APIView):
     permission_classes = [IsAuthenticated]
 
-    def post(self, request: Request, library_id: int, book_id: int) -> Response:
+    def post(self, request: Request, book_id: int) -> Response:
         return _reserve(request, _book(self, book_id))
 
 
 class ReserveIssue(LibraryScopedMixin, APIView):
     permission_classes = [IsAuthenticated]
 
-    def post(self, request: Request, library_id: int, issue_id: int) -> Response:
+    def post(self, request: Request, issue_id: int) -> Response:
         return _reserve(request, _issue(self, issue_id))
 
 
@@ -210,10 +210,10 @@ class LoanRules(LibraryScopedMixin, APIView):
 
     permission_classes = [IsAuthenticated]
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         return Response(LoanSettingsSerializer(services.settings_for(self.get_library())).data)
 
-    def patch(self, request: Request, library_id: int) -> Response:
+    def patch(self, request: Request) -> Response:
         library = self.get_library()
         from apps.libraries.access import staff_role_in
 
@@ -269,10 +269,10 @@ class LoanProfileMixin(LibraryScopedMixin):
 
 
 class LoanProfileList(LoanProfileMixin, APIView):
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         return Response(LoanProfileSerializer(profiles_qs(self.get_library()), many=True).data)
 
-    def post(self, request: Request, library_id: int) -> Response:
+    def post(self, request: Request) -> Response:
         library = self.get_library()
         if not self.can_edit(request, library):
             return Response(status=status.HTTP_403_FORBIDDEN)
@@ -296,7 +296,7 @@ class LoanProfileDetail(LoanProfileMixin, APIView):
     def get_profile(self, library, profile_id: int) -> LoanRuleProfile:
         return get_object_or_404(LoanRuleProfile, pk=profile_id, library=library, is_active=True)
 
-    def patch(self, request: Request, library_id: int, profile_id: int) -> Response:
+    def patch(self, request: Request, profile_id: int) -> Response:
         library = self.get_library()
         if not self.can_edit(request, library):
             return Response(status=status.HTTP_403_FORBIDDEN)
@@ -322,7 +322,7 @@ class LoanProfileDetail(LoanProfileMixin, APIView):
             )
         return Response(LoanProfileSerializer(profiles_qs(library).get(pk=profile.pk)).data)
 
-    def delete(self, request: Request, library_id: int, profile_id: int) -> Response:
+    def delete(self, request: Request, profile_id: int) -> Response:
         """Deactivated, never erased (old audit events point to it); its books and magazine
         titles go back to the general rule."""
         library = self.get_library()
@@ -356,7 +356,7 @@ class StaffMixin(LibraryScopedMixin):
 class CirculationOverview(StaffMixin, APIView):
     """Requests waiting for pickup and overdue loans: the counter's to-do list."""
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         library = self.get_library()
         today = timezone.localdate()
         loans = loans_qs().filter(library=library)
@@ -411,7 +411,7 @@ def library_loans(library, params) -> tuple:
 class LibraryLoans(StaffMixin, APIView):
     """Every open loan and request of the library, most urgent first, with filters."""
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         from apps.catalog.views import BookPagination
 
         library = self.get_library()
@@ -435,7 +435,7 @@ class LibraryLoans(StaffMixin, APIView):
 class LibraryLoansExport(StaffMixin, APIView):
     """The Empréstimos page as ?kind=csv|pdf, with the filter and search shown on screen."""
 
-    def get(self, request: Request, library_id: int) -> HttpResponse | Response:
+    def get(self, request: Request) -> HttpResponse | Response:
         library = self.get_library()
         kind = request.query_params.get("kind", "csv")
         if kind not in ("csv", "pdf"):
@@ -473,7 +473,7 @@ class LibraryLoansExport(StaffMixin, APIView):
 class CirculationMembers(StaffMixin, APIView):
     """Find a member of this library by name, CPF or card number."""
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         query = request.query_params.get("q", "").strip()
         digits = "".join(c for c in query if c.isdigit())
         if len(query) < 2:
@@ -501,7 +501,7 @@ class CirculationMembers(StaffMixin, APIView):
 class CirculationMember(StaffMixin, APIView):
     """One member's open requests and loans at this library."""
 
-    def get(self, request: Request, library_id: int, user_id: int) -> Response:
+    def get(self, request: Request, user_id: int) -> Response:
         library = self.get_library()
         membership = get_object_or_404(
             LibraryMember.objects.select_related("user"),
@@ -549,7 +549,7 @@ class CirculationMember(StaffMixin, APIView):
 class CirculationCopy(StaffMixin, APIView):
     """Find a copy by registration number, with its open loan if any."""
 
-    def get(self, request: Request, library_id: int, number: int) -> Response:
+    def get(self, request: Request, number: int) -> Response:
         library = self.get_library()
         copy = get_object_or_404(
             Copy.objects.select_related("book", "issue__magazine"),
@@ -580,7 +580,7 @@ class ItemQueue(StaffMixin, APIView):
 
     kind = "book"
 
-    def get(self, request: Request, library_id: int, item_id: int) -> Response:
+    def get(self, request: Request, item_id: int) -> Response:
         item = _book(self, item_id) if self.kind == "book" else _issue(self, item_id)
         line = (
             reservations_qs()
@@ -603,7 +603,7 @@ class ItemQueue(StaffMixin, APIView):
 class LibraryQueues(StaffMixin, APIView):
     """Every book and magazine issue with people in line, longest wait first (staff)."""
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         library = self.get_library()
         waiting = Reservation.objects.filter(
             library=library, status=ReservationStatus.WAITING
@@ -654,7 +654,7 @@ class LibraryQueues(StaffMixin, APIView):
 
 
 class StaffRemoveFromLine(StaffMixin, APIView):
-    def post(self, request: Request, library_id: int, reservation_id: int) -> Response:
+    def post(self, request: Request, reservation_id: int) -> Response:
         library = self.get_library()
         reservation = get_object_or_404(Reservation, pk=reservation_id, library=library)
         try:
@@ -676,7 +676,7 @@ class StaffLoanAction(StaffMixin, APIView):
 
     action = ""
 
-    def post(self, request: Request, library_id: int, loan_id: int) -> Response:
+    def post(self, request: Request, loan_id: int) -> Response:
         library = self.get_library()
         try:
             if self.action == "cancel":
@@ -744,7 +744,7 @@ class LibraryMembers(StaffMixin, APIView):
         "joined": "joined_at",
     }
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         from django.db.models import Count, Exists, IntegerField, Max, OuterRef, Subquery, Sum
         from django.db.models.functions import Coalesce as C
 

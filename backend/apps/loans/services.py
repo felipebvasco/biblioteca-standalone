@@ -241,10 +241,7 @@ def request_loan(member, item: Book | Issue) -> Loan:
     if is_age_restricted(member, rated):
         raise RuleViolation("age_restricted", _("This item is not available for your age."))
     _check_member_can_borrow(member, library, rules)
-    # Not in _check_member_can_borrow: places already in line keep being served.
-    from apps.privacy.services import check_policy_accepted
 
-    check_policy_accepted(member, library)
     if open_loans(member, library).filter(copy__in=copies).exists():
         raise RuleViolation(
             "already_borrowed", _("You already have this item borrowed or waiting for pickup.")
@@ -286,10 +283,8 @@ def reserve(member, item: Book | Issue) -> Reservation:
         )
     from apps.fines.services import check_no_open_fines
     from apps.libraries.blocks import check_not_blocked
-    from apps.privacy.services import check_policy_accepted
 
     check_not_blocked(member, library)
-    check_policy_accepted(member, library)
     check_no_open_fines(member, library)
     if open_loans(member, library).filter(copy__in=copies).exists():
         raise RuleViolation(
@@ -409,10 +404,8 @@ def renew(loan_id: int, member) -> Loan:
         )
     from apps.fines.services import check_no_open_fines
     from apps.libraries.blocks import check_not_blocked
-    from apps.privacy.services import check_policy_accepted
 
     check_not_blocked(member, loan.library)
-    check_policy_accepted(member, loan.library)
     check_no_open_fines(member, loan.library)
     if waiting_line(item_of_copy(loan.copy)).exists():
         raise RuleViolation(

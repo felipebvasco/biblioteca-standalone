@@ -45,13 +45,13 @@ def client_for(user) -> APIClient:
 def create_magazine(client, library, **extra):
     data = {"title": "Superinteressante", "publisher": "Abril", "age_rating": "L"}
     data.update(extra)
-    return client.post(reverse("magazines", args=[library.pk]), data, format="json")
+    return client.post(reverse("magazines"), data, format="json")
 
 
 def create_issue(client, library, magazine_id, **extra):
     data = {"number": "482", "year": 2026, "month": 12}
     data.update(extra)
-    url = reverse("magazine-issues", args=[library.pk, magazine_id])
+    url = reverse("magazine-issues", args=[magazine_id])
     return client.post(url, data, format="json")
 
 
@@ -83,7 +83,7 @@ def test_staff_registers_magazine_and_issues_sharing_the_tombo(library, worker) 
     )
     assert numbers == [3, 4]  # one sequence for books and magazines
 
-    detail = client.get(reverse("magazine-detail", args=[library.pk, magazine_id])).json()
+    detail = client.get(reverse("magazine-detail", args=[magazine_id])).json()
     assert detail["issues_count"] == 1
     assert detail["copies_available"] == 2
     assert detail["issues"][0]["number"] == "482"
@@ -106,10 +106,10 @@ def test_issues_listed_newest_first(library, worker) -> None:
         response = create_issue(client, library, magazine_id, number=number, year=year, month=month)
         assert response.status_code == 201, response.data
         created[number] = response.json()["id"]
-    hidden = reverse("issue-detail", args=[library.pk, created["100"]])
+    hidden = reverse("issue-detail", args=[created["100"]])
     assert client.patch(hidden, {"is_active": False}, format="json").status_code == 200
 
-    url = reverse("magazine-detail", args=[library.pk, magazine_id])
+    url = reverse("magazine-detail", args=[magazine_id])
     staff_view = client.get(url).json()["issues"]
     assert [i["number"] for i in staff_view] == ["102", "101", "100", "99"]
     visitor_view = client_for(make_person(1)).get(url).json()["issues"]
@@ -141,11 +141,11 @@ def test_list_search_filters_and_cover(library, worker) -> None:
     older = create_issue(client, library, first, number="480", month=10, copies=1).json()
     newest = create_issue(client, library, first, number="482", month=12).json()
     for issue in (older, newest):
-        url = reverse("issue-cover", args=[library.pk, issue["id"]])
+        url = reverse("issue-cover", args=[issue["id"]])
         upload = SimpleUploadedFile("c.png", png_bytes((300, 450)), content_type="image/png")
         assert client.post(url, {"cover": upload}, format="multipart").status_code == 200
 
-    url = reverse("magazines", args=[library.pk])
+    url = reverse("magazines")
 
     def titles(**params):
         return [m["title"] for m in client.get(url, params).json()["results"]]
@@ -166,18 +166,18 @@ def test_visitors_browse_minors_flagged_staff_only_edit(library, worker) -> None
     magazine_id = create_magazine(client, library, age_rating="16").json()["id"]
     hidden = create_issue(client, library, magazine_id, number="1").json()
     create_issue(client, library, magazine_id, number="2")
-    url = reverse("issue-detail", args=[library.pk, hidden["id"]])
+    url = reverse("issue-detail", args=[hidden["id"]])
     assert client.patch(url, {"is_active": False}, format="json").status_code == 200
 
     minor = make_person(1, birth_date=date(timezone.localdate().year - 15, 1, 1))
     make_member(minor, library)
     minor_client = client_for(minor)
-    detail = minor_client.get(reverse("magazine-detail", args=[library.pk, magazine_id])).json()
+    detail = minor_client.get(reverse("magazine-detail", args=[magazine_id])).json()
     assert detail["age_restricted"] is True
     assert [i["number"] for i in detail["issues"]] == ["2"]  # deactivated issue hidden
     assert create_magazine(minor_client, library).status_code == 403
     assert create_issue(minor_client, library, magazine_id, number="3").status_code == 403
-    copies_url = reverse("issue-copies", args=[library.pk, hidden["id"]])
+    copies_url = reverse("issue-copies", args=[hidden["id"]])
     assert minor_client.get(copies_url).status_code == 403
 
 
@@ -185,32 +185,16 @@ def test_deactivate_magazine_and_add_issue_copies(library, worker) -> None:
     client = client_for(worker)
     magazine_id = create_magazine(client, library).json()["id"]
     issue_id = create_issue(client, library, magazine_id).json()["id"]
-    added = client.post(
-        reverse("issue-copies", args=[library.pk, issue_id]), {"count": 3}, format="json"
-    )
+    added = client.post(reverse("issue-copies", args=[issue_id]), {"count": 3}, format="json")
     assert [c["registration_number"] for c in added.json()] == [1, 2, 3]
     assert Issue.objects.get().copies.count() == 3
 
-    detail_url = reverse("magazine-detail", args=[library.pk, magazine_id])
+    detail_url = reverse("magazine-detail", args=[magazine_id])
     assert client.patch(detail_url, {"is_active": False}, format="json").status_code == 200
     assert AuditEvent.objects.filter(action=Action.MAGAZINE_DEACTIVATED).exists()
     visitor = client_for(make_person(1))
     assert visitor.get(detail_url).status_code == 404
-    assert visitor.get(reverse("magazines", args=[library.pk])).json()["count"] == 0
-
-
-def test_other_library_staff_cannot_touch_issues(library, worker) -> None:
-    magazine_id = create_magazine(client_for(worker), library).json()["id"]
-    issue_id = create_issue(client_for(worker), library, magazine_id).json()["id"]
-    other = make_library(name="Outra", cnpj="11444777000161")
-    outsider = make_person(1)
-    give_role(outsider, other, StaffRole.OWNER)
-    client = client_for(outsider)
-    # Through their own library's URL, the issue does not exist.
-    url = reverse("issue-detail", args=[other.pk, issue_id])
-    assert client.patch(url, {"headline": "x"}, format="json").status_code == 404
-    url = reverse("issue-detail", args=[library.pk, issue_id])
-    assert client.patch(url, {"headline": "x"}, format="json").status_code == 403
+    assert visitor.get(reverse("magazines")).json()["count"] == 0
 
 
 def test_issue_label_prefixes_only_numbers() -> None:

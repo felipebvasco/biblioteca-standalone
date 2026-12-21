@@ -1,33 +1,28 @@
 """Rules of the LGPD panel.
 
-- Requests: any current or former member of the library may ask (former members still have
-  loans and fines kept there). One open request of each kind at a time. Owners and managers
+- Requests: any person with an active account may ask (members, people whose membership
+  request is pending, staff). One open request of each kind at a time. Owners and managers
   move them received -> in review -> answered / refused; answering or refusing needs a text,
-  sent to the member. The member gets an email at every change.
-- Policy: each library may publish its own policy, versioned, in Portuguese and English.
-  Joining asks to accept the current version; a new version asks again. Until a member
-  accepts, that library alone refuses new requests, renewals and joining waiting lines.
-  Places already in line keep being served. Data requests are never refused for this:
-  exercising LGPD rights cannot depend on accepting a policy. Publishing the FIRST version
-  asks every current member too (it is the first policy they are shown).
+  sent to the person. They get an email at every change. Data requests are never refused
+  because the Terms or Privacy Policy wait for acceptance (LGPD rights come first).
+- The library's privacy policy is the legal document in apps.legal (one set per installation).
 - The 15-day answer deadline is applied to every kind of request: LGPD art. 19 II sets it
-  for confirmation and access; using it for all kinds is this platform's choice.
+  for confirmation and access; using it for all kinds is this system's choice.
 - A manager or owner who is also a member cannot handle their own request.
 """
 
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Max, OuterRef, Subquery
 from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
-from apps.audit.log import client_ip, record
+from apps.audit.log import record
 from apps.audit.models import Action
 from apps.core import mail
-from apps.libraries.models import Library, LibraryMember
+from apps.libraries.models import Library
 from apps.libraries.services import RuleViolation
 
 from .models import (
@@ -38,8 +33,6 @@ from .models import (
     DataProtectionOfficer,
     DataRequest,
     DataRequestUpdate,
-    LibraryPolicy,
-    LibraryPolicyConsent,
     RequestKind,
     RequestStatus,
 )
@@ -56,8 +49,6 @@ DESCRIPTION_OPTIONAL = frozenset(
         RequestKind.CONSENT_INFO,
     }
 )
-POLICY_TEXT_MAX = 50_000
-CHANGES_MAX = 1000
 
 # Which statuses a request can move to from each status.
 TRANSITIONS = {
@@ -72,74 +63,6 @@ TRANSITIONS = {
 }
 
 
-# --- Policy ---------------------------------------------------------------------------------
-
-
-def current_policy(library: Library) -> LibraryPolicy | None:
-    return LibraryPolicy.objects.filter(library=library).order_by("-version").first()
-
-
-def accepted(user, policy: LibraryPolicy) -> LibraryPolicyConsent | None:
-    return LibraryPolicyConsent.objects.filter(user=user, policy=policy).first()
-
-
-def policy_pending(user, library: Library) -> bool:
-    policy = current_policy(library)
-    return policy is not None and accepted(user, policy) is None
-
-
-def libraries_with_pending_policy(user, library_ids) -> set[int]:
-    """Of these libraries, the ones whose current policy the user has not accepted."""
-    latest = (
-        LibraryPolicy.objects.filter(library=OuterRef("library"))
-        .order_by("-version")
-        .values("pk")[:1]
-    )
-    current = set(
-        LibraryPolicy.objects.filter(library_id__in=library_ids, pk=Subquery(latest)).values_list(
-            "library_id", "pk"
-        )
-    )
-    taken = set(
-        LibraryPolicyConsent.objects.filter(
-            user=user, policy_id__in=[pk for _lib, pk in current]
-        ).values_list("policy_id", flat=True)
-    )
-    return {library_id for library_id, pk in current if pk not in taken}
-
-
-def check_policy_accepted(member, library: Library) -> None:
-    """Raise if the member must still accept this library's current policy."""
-    if policy_pending(member, library):
-        raise RuleViolation(
-            "policy_pending",
-            _(
-                "This library published a new privacy policy. Accept it on the library's "
-                "page to request, renew and join waiting lines again."
-            ),
-        )
-
-
-def accept_policy(user, policy: LibraryPolicy, request: HttpRequest | None) -> None:
-    _consent, created = LibraryPolicyConsent.objects.get_or_create(
-        user=user,
-        policy=policy,
-        defaults={
-            "ip_address": client_ip(request),
-            "user_agent": (request.META.get("HTTP_USER_AGENT", "") if request else "")[:255],
-        },
-    )
-    if created:
-        record(
-            Action.PRIVACY_POLICY_ACCEPTED,
-            request=request,
-            actor=user,
-            library=policy.library,
-            target=policy,
-            policy_version=policy.version,
-        )
-
-
 def _clean(text: str | None, limit: int, field: str, message: str) -> str:
     text = (text or "").strip()
     if not text:
@@ -149,42 +72,6 @@ def _clean(text: str | None, limit: int, field: str, message: str) -> str:
             "too_long", _("Use at most %(count)d characters.") % {"count": limit}, field
         )
     return text
-
-
-@transaction.atomic
-def publish_policy(
-    library: Library,
-    by,
-    request: HttpRequest | None,
-    *,
-    content_pt,
-    content_en,
-    changes_pt="",
-    changes_en="",
-) -> LibraryPolicy:
-    # Lock the library row: two publishes at once must not get the same version number.
-    Library.objects.select_for_update().get(pk=library.pk)
-    last = LibraryPolicy.objects.filter(library=library).aggregate(v=Max("version"))["v"] or 0
-    required = _("This field is required.")
-    texts = {
-        "content_pt": _clean(content_pt, POLICY_TEXT_MAX, "content_pt", required),
-        "content_en": _clean(content_en, POLICY_TEXT_MAX, "content_en", required),
-    }
-    if last:  # members are shown the summary when asked to accept the new version
-        texts["changes_pt"] = _clean(changes_pt, CHANGES_MAX, "changes_pt", required)
-        texts["changes_en"] = _clean(changes_en, CHANGES_MAX, "changes_en", required)
-    policy = LibraryPolicy.objects.create(
-        library=library, version=last + 1, published_by=by, **texts
-    )
-    record(
-        Action.PRIVACY_POLICY_PUBLISHED,
-        request=request,
-        actor=by,
-        library=library,
-        target=policy,
-        policy_version=policy.version,
-    )
-    return policy
 
 
 # --- DPO --------------------------------------------------------------------------------------
@@ -224,8 +111,8 @@ def save_dpo(
 
 
 def can_request(user, library: Library) -> bool:
-    """Current and former members: the library keeps their loans and fines."""
-    return LibraryMember.objects.filter(user=user, library=library).exists()
+    """Anyone with an active account (the library holds data about all of them)."""
+    return bool(user.is_authenticated and user.is_active)
 
 
 def days_left(data_request: DataRequest) -> int:
@@ -237,7 +124,7 @@ def create_request(
     member, library: Library, kind: str, description: str, request: HttpRequest | None
 ) -> DataRequest:
     if not can_request(member, library):
-        raise RuleViolation("not_member", _("Only members of this library can make requests."))
+        raise RuleViolation("not_allowed", _("Log in to make a request."))
     if kind not in RequestKind.values:
         raise RuleViolation("invalid", _("Choose what you want."), "kind")
     description = (description or "").strip()
@@ -245,8 +132,10 @@ def create_request(
         description = _clean(
             description, DESCRIPTION_MAX, "description", _("Tell the library what you need.")
         )
-    # Serialize this member's requests in the library: one open request per kind.
-    LibraryMember.objects.select_for_update().filter(user=member, library=library).first()
+    # Serialize this person's requests (lock their account row): one open request per kind.
+    from apps.accounts.models import User
+
+    User.objects.select_for_update().filter(pk=member.pk).first()
     if DataRequest.objects.filter(
         member=member, library=library, kind=kind, status__in=OPEN_STATUSES
     ).exists():

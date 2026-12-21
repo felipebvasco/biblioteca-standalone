@@ -7,7 +7,8 @@ from apps.accounts.tests.factories import CPF_1, PASSWORD, make_user, registrati
 from apps.audit.models import Action, AuditEvent
 from apps.legal.models import Consent, LegalDocument
 from apps.legal.services import current_documents, publish
-from apps.libraries.tests.factories import make_person
+from apps.libraries.models import Library, StaffRole
+from apps.libraries.tests.factories import give_role, make_person
 
 pytestmark = pytest.mark.django_db
 
@@ -85,7 +86,7 @@ def test_user_without_consent_is_blocked_until_accepting() -> None:
     assert {d["kind"] for d in me["pending_documents"]} == {"terms", "privacy"}
     assert all(d["first_acceptance"] for d in me["pending_documents"])
 
-    blocked = client.get(reverse("libraries"))
+    blocked = client.get(reverse("library-membership"))
     assert blocked.status_code == 403
     assert blocked.json()["code"] == "consent_required"
 
@@ -94,7 +95,7 @@ def test_user_without_consent_is_blocked_until_accepting() -> None:
         client.post(reverse("legal-accept"), {"document_ids": ids}, format="json").status_code
         == 204
     )
-    assert client.get(reverse("libraries")).status_code == 200
+    assert client.get(reverse("library-membership")).status_code == 200
     assert client.get(reverse("auth-me")).json()["pending_documents"] == []
 
 
@@ -117,7 +118,7 @@ def test_new_version_shows_only_the_changes_and_blocks_again() -> None:
             "first_acceptance": False,
         }
     ]
-    assert client.get(reverse("libraries")).status_code == 403
+    assert client.get(reverse("library-membership")).status_code == 403
 
 
 def test_accepting_must_cover_every_pending_document() -> None:
@@ -136,10 +137,16 @@ def test_published_documents_cannot_be_edited() -> None:
         document.save()
 
 
-def test_platform_admin_publishes_new_version() -> None:
-    admin = make_person(0, is_superuser=True, is_staff=True)
+def owner_client():
+    owner = make_person(0)
+    give_role(owner, Library.get_solo(), StaffRole.OWNER)
     client = APIClient()
-    client.force_authenticate(admin)
+    client.force_authenticate(owner)
+    return owner, client
+
+
+def test_owner_publishes_new_version() -> None:
+    admin, client = owner_client()
     payload = {
         "kind": "privacy",
         "title_pt": "Política de Privacidade",
@@ -149,7 +156,7 @@ def test_platform_admin_publishes_new_version() -> None:
         "changes_pt": "Novo encarregado.",
         "changes_en": "New DPO.",
     }
-    response = client.post(reverse("platform-legal"), payload, format="json")
+    response = client.post(reverse("owner-legal"), payload, format="json")
 
     assert response.status_code == 201, response.json()
     assert response.json()["version"] == 2
@@ -158,10 +165,9 @@ def test_platform_admin_publishes_new_version() -> None:
 
 
 def test_new_version_requires_summary_of_changes() -> None:
-    client = APIClient()
-    client.force_authenticate(make_person(0, is_superuser=True))
+    _owner, client = owner_client()
     response = client.post(
-        reverse("platform-legal"),
+        reverse("owner-legal"),
         {"kind": "terms", "title_pt": "T", "title_en": "T", "content_pt": "x", "content_en": "x"},
         format="json",
     )
@@ -169,7 +175,23 @@ def test_new_version_requires_summary_of_changes() -> None:
     assert {"changes_pt", "changes_en"} <= response.json().keys()
 
 
-def test_only_platform_admin_can_publish() -> None:
+@pytest.mark.parametrize("role", [None, StaffRole.MANAGER, StaffRole.WORKER])
+def test_only_owners_can_publish(role) -> None:
+    person = make_person(1)
+    if role:
+        give_role(person, Library.get_solo(), role)
     client = APIClient()
-    client.force_authenticate(make_person(1))
-    assert client.get(reverse("platform-legal")).status_code == 403
+    client.force_authenticate(person)
+    assert client.get(reverse("owner-legal")).status_code == 403
+
+
+def test_data_requests_and_library_page_stay_reachable_before_accepting() -> None:
+    """LGPD rights never depend on accepting new terms; the library page is public."""
+    user = make_user()
+    client = logged_in(user)
+    assert client.get(reverse("library-detail")).status_code == 200
+    assert client.get(reverse("library-privacy")).status_code == 200
+    response = client.post(
+        reverse("privacy-my-requests"), {"kind": "access", "description": ""}, format="json"
+    )
+    assert response.status_code == 201

@@ -20,6 +20,17 @@ from apps.loans.tests.test_loans import client_for, give_back, pickup, request_b
 pytestmark = pytest.mark.django_db
 
 
+def delete_account(client):
+    """Ending the membership = deleting the account (with the password)."""
+    from apps.accounts.tests.factories import PASSWORD
+
+    return client.post(reverse("auth-delete-account"), {"password": PASSWORD}, format="json")
+
+
+def blocker_codes(response) -> set:
+    return {b["code"] for b in response.json().get("blockers", [])}
+
+
 def borrow(staff, member, library, book) -> Loan:
     loan_id = request_book(client_for(member), library, book).json()["id"]
     pickup(staff, library, loan_id)
@@ -35,7 +46,7 @@ def end(staff, library, loan, condition="good", charge=None):
     data = {"condition": condition}
     if charge is not None:
         data["charge"] = charge
-    url = reverse("loan-return", args=[library.pk, loan.pk])
+    url = reverse("loan-return", args=[loan.pk])
     return staff.post(url, data, format="json")
 
 
@@ -74,7 +85,7 @@ def test_library_default_value_and_fine_on_return(library, worker, member, book)
     )
     assert AuditEvent.objects.filter(action=Action.FINE_CHARGED).exists()
     staff.post(
-        reverse("fine-waive", args=[library.pk, fine.pk]),
+        reverse("fine-waive", args=[fine.pk]),
         {"reason": "Combinado com a equipe"},
         format="json",
     )
@@ -97,7 +108,7 @@ def test_one_charge_with_the_highest_fee(library, worker, member, book) -> None:
         Decimal("12.00"),
     )
     client_for(member).post(reverse("fine-pay-online", args=[fine.pk]))  # free the member
-    staff.post(reverse("fine-confirm", args=[library.pk, fine.pk]))
+    staff.post(reverse("fine-confirm", args=[fine.pk]))
     # Late for long (R$ 50 cap) and damaged for R$ 10: the late fee wins.
     second = borrow(staff, member, library, Copy.objects.get(registration_number=2).book)
     late_by(second, 40)
@@ -132,19 +143,19 @@ def test_unpaid_fines_block_borrowing_renewing_lines_and_leaving(library, worker
     assert request_book(me, library, book).json()["code"] == "unpaid_fines"
     assert "R$ 1,67" in request_book(me, library, book).json()["detail"]
     assert me.post(reverse("loan-renew", args=[keep.pk])).json()["code"] == "unpaid_fines"
-    reserve = me.post(reverse("book-reserve", args=[library.pk, other.pk]))
+    reserve = me.post(reverse("book-reserve", args=[other.pk]))
     assert reserve.json()["code"] == "unpaid_fines"
     give_back(staff, library, keep.pk)
-    assert me.post(reverse("library-leave", args=[library.pk])).json()["code"] == "unpaid_fines"
+    assert blocker_codes(delete_account(me)) == {"unpaid_fine"}
 
-    # Paid online: borrowing works again, leaving waits for the confirmation.
+    # Paid online: borrowing works again, ending the membership waits for the confirmation.
     fine = Fine.objects.get(loan=late)
     paid = me.post(reverse("fine-pay-online", args=[fine.pk])).json()
     assert paid["status"] == "pending"
     assert request_book(me, library, book).status_code == 201
-    assert me.post(reverse("library-leave", args=[library.pk])).json()["code"] == "unpaid_fines"
-    staff.post(reverse("fine-confirm", args=[library.pk, fine.pk]))
-    assert me.post(reverse("library-leave", args=[library.pk])).status_code == 204
+    assert blocker_codes(delete_account(me)) == {"unpaid_fine"}
+    staff.post(reverse("fine-confirm", args=[fine.pk]))
+    assert delete_account(me).status_code == 200
 
 
 def test_staff_confirm_register_and_waive(library, worker, member, book) -> None:
@@ -161,10 +172,8 @@ def test_staff_confirm_register_and_waive(library, worker, member, book) -> None
     online, counter, forgiven = fines
 
     client_for(member).post(reverse("fine-pay-online", args=[online.pk]))
-    assert (
-        staff.post(reverse("fine-confirm", args=[library.pk, online.pk])).json()["status"] == "paid"
-    )
-    url = reverse("fine-pay", args=[library.pk, counter.pk])
+    assert staff.post(reverse("fine-confirm", args=[online.pk])).json()["status"] == "paid"
+    url = reverse("fine-pay", args=[counter.pk])
     assert staff.post(url, {"method": "online"}, format="json").status_code == 400
     paid = staff.post(url, {"method": "pix"}, format="json").json()
     assert (paid["status"], paid["payment_method"], paid["handled_by"]) == (
@@ -172,7 +181,7 @@ def test_staff_confirm_register_and_waive(library, worker, member, book) -> None
         "pix",
         worker.full_name,
     )
-    url = reverse("fine-waive", args=[library.pk, forgiven.pk])
+    url = reverse("fine-waive", args=[forgiven.pk])
     assert staff.post(url, {"reason": ""}, format="json").status_code == 400
     waived = staff.post(url, {"reason": "Primeira vez"}, format="json").json()
     assert (waived["status"], waived["waive_reason"]) == ("waived", "Primeira vez")
@@ -203,7 +212,7 @@ def test_staff_list_with_aging_and_contact(library, worker, member, book) -> Non
         fine = Fine.objects.get(loan=loan)
         Fine.objects.filter(pk=fine.pk).update(created_at=timezone.now() - timedelta(weeks=weeks))
         ids.append(fine.pk)
-    url = reverse("library-fines", args=[library.pk])
+    url = reverse("library-fines")
     body = staff.get(url).json()
     assert body["counts"] == {"pending": 0, "open": 3, "weeks4": 2, "weeks8": 1, "closed": 0}
     assert body["owed"] == "9.99"
@@ -246,7 +255,7 @@ def test_guardian_kept_while_fines_from_minority_are_unpaid(library, worker, boo
     call_command("end_guardianships", stdout=open("/dev/null", "w"))  # noqa: SIM115
     assert Guardian.objects.filter(minor=minor).exists()
     staff.post(
-        reverse("fine-waive", args=[library.pk, fine.pk]),
+        reverse("fine-waive", args=[fine.pk]),
         {"reason": "Combinado com a equipe"},
         format="json",
     )
@@ -261,7 +270,7 @@ def test_member_list_and_circulation_panel(library, worker, member, book) -> Non
     end(staff, library, loan)
     mine = client_for(member).get(reverse("my-fines")).json()
     assert mine[0]["amount"] == "6.67" and mine[0]["item"]["title"] == book.title
-    panel = staff.get(reverse("circulation-member", args=[library.pk, member.pk])).json()
+    panel = staff.get(reverse("circulation-member", args=[member.pk])).json()
     assert panel["fines"][0]["amount"] == "6.67"
     assert LibraryMember.objects.filter(user=member, library=library, is_active=True).exists()
     assert LoanStatus.LOST == "lost"

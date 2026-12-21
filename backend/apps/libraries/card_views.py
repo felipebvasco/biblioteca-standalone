@@ -28,12 +28,10 @@ def _photo_response(user) -> HttpResponse:
     return response
 
 
-def _my_membership(request: Request, library_id: int) -> LibraryMember:
+def _my_membership(request: Request) -> LibraryMember:
     return get_object_or_404(
         LibraryMember.objects.select_related("library", "user"),
         user=request.user,
-        library_id=library_id,
-        library__is_active=True,
         is_active=True,
     )
 
@@ -43,7 +41,6 @@ def card_data(membership: LibraryMember, card) -> dict:
     library = membership.library
     block = blocks.active_block(membership.user, library)
     return {
-        "library_id": library.id,
         "library_name": library.brand_name,
         "branding": branding.branding_data(library),
         "number": card.display_number,
@@ -67,21 +64,22 @@ def qr_response(card) -> HttpResponse:
 
 
 class MyCards(APIView):
-    """The logged-in member's cards, one per library they belong to."""
+    """The logged-in member's card (none until the membership starts)."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request) -> Response:
         user = request.user
-        memberships = (
-            LibraryMember.objects.filter(user=user, is_active=True, library__is_active=True)
+        membership = (
+            LibraryMember.objects.filter(user=user, is_active=True)
             .select_related("library")
-            .order_by("library__name")
+            .first()
         )
-        result = [
+        card = (
             card_data(membership, cards.ensure_card(user, membership.library))
-            for membership in memberships
-        ]
+            if membership
+            else None
+        )
         return Response(
             {
                 "full_name": user.full_name,
@@ -89,7 +87,7 @@ class MyCards(APIView):
                 "photo_version": user.photo_consent_at.timestamp()
                 if user.photo and user.photo_consent_at
                 else None,
-                "cards": result,
+                "card": card,
             }
         )
 
@@ -97,16 +95,16 @@ class MyCards(APIView):
 class MyCardQr(APIView):
     permission_classes = [IsAuthenticated]
 
-    def get(self, request: Request, library_id: int) -> HttpResponse:
-        membership = _my_membership(request, library_id)
+    def get(self, request: Request) -> HttpResponse:
+        membership = _my_membership(request)
         return qr_response(cards.ensure_card(request.user, membership.library))
 
 
 class MyCardPdf(APIView):
     permission_classes = [IsAuthenticated]
 
-    def get(self, request: Request, library_id: int) -> HttpResponse:
-        membership = _my_membership(request, library_id)
+    def get(self, request: Request) -> HttpResponse:
+        membership = _my_membership(request)
         return pdf_response(cards.ensure_card(request.user, membership.library))
 
 
@@ -155,10 +153,10 @@ class StaffMemberMixin(StaffOnlyMixin):
 class MemberPhoto(StaffMemberMixin, APIView):
     """A member's card photo, for the desk; staff may remove an unsuitable one."""
 
-    def get(self, request: Request, library_id: int, user_id: int) -> HttpResponse:
+    def get(self, request: Request, user_id: int) -> HttpResponse:
         return _photo_response(self.get_membership().user)
 
-    def delete(self, request: Request, library_id: int, user_id: int) -> Response:
+    def delete(self, request: Request, user_id: int) -> Response:
         membership = self.get_membership()
         if photos.remove_photo(membership.user):
             record(
@@ -174,7 +172,7 @@ class MemberPhoto(StaffMemberMixin, APIView):
 class RegenerateCard(StaffMemberMixin, APIView):
     """A new card number; the old number and QR code stop working at once."""
 
-    def post(self, request: Request, library_id: int, user_id: int) -> Response:
+    def post(self, request: Request, user_id: int) -> Response:
         membership = self.get_membership()
         card, old_number = cards.regenerate(membership.user, membership.library, by=request.user)
         record(
@@ -191,7 +189,7 @@ class RegenerateCard(StaffMemberMixin, APIView):
 class MemberCard(StaffMemberMixin, APIView):
     """ "Ver carteirinha": the member's card at this library, as they see it."""
 
-    def get(self, request: Request, library_id: int, user_id: int) -> Response:
+    def get(self, request: Request, user_id: int) -> Response:
         membership = self.get_membership()
         user = membership.user
         card = cards.ensure_card(user, membership.library)
@@ -212,7 +210,7 @@ class MemberCard(StaffMemberMixin, APIView):
 
 
 class MemberCardQr(StaffMemberMixin, APIView):
-    def get(self, request: Request, library_id: int, user_id: int) -> HttpResponse:
+    def get(self, request: Request, user_id: int) -> HttpResponse:
         membership = self.get_membership()
         return qr_response(cards.ensure_card(membership.user, membership.library))
 
@@ -220,7 +218,7 @@ class MemberCardQr(StaffMemberMixin, APIView):
 class MemberCardPdf(StaffMemberMixin, APIView):
     """The card's PDF, for staff to print it for the member."""
 
-    def get(self, request: Request, library_id: int, user_id: int) -> HttpResponse:
+    def get(self, request: Request, user_id: int) -> HttpResponse:
         membership = self.get_membership()
         record(
             Action.PERSONAL_DATA_VIEWED,

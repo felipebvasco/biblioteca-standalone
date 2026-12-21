@@ -83,6 +83,16 @@ class RegisterView(PublicAuthView):
     throttle_scope = "auth_email"
 
     def post(self, request: Request) -> Response:
+        from apps.libraries.models import Library
+        from apps.libraries.views import start_membership
+
+        library = Library.solo_or_none()
+        if library is None:
+            return _error(
+                "not_configured",
+                _("The library has not been set up yet."),
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
@@ -91,7 +101,9 @@ class RegisterView(PublicAuthView):
             user.language = "en" if translation.get_language() == "en" else "pt-br"
             user.save(update_fields=["language"])
             legal.accept(user, legal.current_documents(), request._request)
-        record(Action.REGISTERED, request=request._request, actor=user, target=user)
+            record(Action.REGISTERED, request=request._request, actor=user, target=user)
+            # Signing up is becoming a member (people aged 15-17: a request staff approve).
+            start_membership(user, library, request._request)
         send_verification_email(user)
         return Response(
             {"detail": _("Account created. Check your email to confirm your address.")},

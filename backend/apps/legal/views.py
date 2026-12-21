@@ -6,11 +6,11 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.libraries.access import IsPlatformAdmin
+from apps.libraries.access import IsOwner
 
 from . import services
 from .models import DocumentKind, LegalDocument
-from .serializers import AcceptSerializer, PlatformDocumentSerializer, PublicDocumentSerializer
+from .serializers import AcceptSerializer, OwnerDocumentSerializer, PublicDocumentSerializer
 
 
 class CurrentDocuments(APIView):
@@ -57,11 +57,11 @@ class AcceptDocuments(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class PlatformDocuments(generics.ListCreateAPIView):
-    """Platform admin: every version, and publishing a new one."""
+class OwnerDocuments(generics.ListCreateAPIView):
+    """Owners: every version of the library's Terms and Privacy Policy, and publishing one."""
 
-    permission_classes = [IsPlatformAdmin]
-    serializer_class = PlatformDocumentSerializer
+    permission_classes = [IsOwner]
+    serializer_class = OwnerDocumentSerializer
     queryset = LegalDocument.objects.select_related("published_by")
 
     def perform_create(self, serializer) -> None:

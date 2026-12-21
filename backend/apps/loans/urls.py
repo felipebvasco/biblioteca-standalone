@@ -2,7 +2,7 @@ from django.urls import path
 
 from . import views
 
-lib = "libraries/<int:library_id>/"
+lib = "library/"
 
 urlpatterns = [
     path("loans/", views.MyLoans.as_view(), name="my-loans"),

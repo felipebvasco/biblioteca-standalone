@@ -5,7 +5,7 @@ from .models import Consent, LegalDocument
 
 @admin.register(LegalDocument)
 class LegalDocumentAdmin(admin.ModelAdmin):
-    """Read-only here: new versions are published from the app (platform admin)."""
+    """Read-only here: new versions are published from the app (owners)."""
 
     list_display = ["kind", "version", "published_at", "published_by"]
     list_filter = ["kind"]

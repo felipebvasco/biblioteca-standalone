@@ -48,12 +48,11 @@ class GuardianSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
-    """The logged-in user, with every library role they can switch to."""
+    """The logged-in user, with their staff role and membership in the library."""
 
     email_verified = serializers.BooleanField(read_only=True)
-    is_platform_admin = serializers.BooleanField(source="is_superuser", read_only=True)
-    staff_roles = serializers.SerializerMethodField()
-    memberships = serializers.SerializerMethodField()
+    staff_role = serializers.SerializerMethodField()
+    membership = serializers.SerializerMethodField()
     profile_complete = serializers.SerializerMethodField()
     pending_documents = serializers.SerializerMethodField()
     is_minor = serializers.SerializerMethodField()
@@ -74,55 +73,38 @@ class UserSerializer(serializers.ModelSerializer):
             pending_documents(user), many=True, context={"user": user}
         ).data
 
-    def get_staff_roles(self, user: User) -> list[dict]:
+    def get_staff_role(self, user: User) -> dict | None:
+        """The person's staff role in the library, with the counts shown as menu badges."""
         from apps.libraries.access import MANAGEMENT_ROLES, active_staff_roles
-        from apps.libraries.branding import branding_data
         from apps.libraries.models import MembershipRequest, RequestStatus
         from apps.privacy.models import OPEN_STATUSES, DataRequest
 
-        roles = active_staff_roles(user).select_related("library").order_by("library__name")
-        pending = {}
-        for library_id in MembershipRequest.objects.filter(
-            library__in=[s.library_id for s in roles], status=RequestStatus.PENDING
-        ).values_list("library_id", flat=True):
-            pending[library_id] = pending.get(library_id, 0) + 1
-        open_requests = {}
-        for library_id in DataRequest.objects.filter(
-            library__in=[s.library_id for s in roles if s.role in MANAGEMENT_ROLES],
-            status__in=OPEN_STATUSES,
-        ).values_list("library_id", flat=True):
-            open_requests[library_id] = open_requests.get(library_id, 0) + 1
-        return [
-            {
-                "library_id": s.library_id,
-                "library_name": s.library.brand_name,
-                "branding": branding_data(s.library),
-                "role": s.role,
-                # Shown as a badge on the staff "Approvals" menu.
-                "pending_requests": pending.get(s.library_id, 0),
-                # Badge on the "LGPD" menu (owners and managers only).
-                "open_privacy_requests": open_requests.get(s.library_id, 0),
-            }
-            for s in roles
-        ]
+        staff = active_staff_roles(user).first()
+        if staff is None:
+            return None
+        return {
+            "role": staff.role,
+            # Badge on the staff "Approvals" menu.
+            "pending_requests": MembershipRequest.objects.filter(
+                status=RequestStatus.PENDING
+            ).count(),
+            # Badge on the "LGPD" menu (owners and managers only).
+            "open_privacy_requests": (
+                DataRequest.objects.filter(status__in=OPEN_STATUSES).count()
+                if staff.role in MANAGEMENT_ROLES
+                else 0
+            ),
+        }
 
-    def get_memberships(self, user: User) -> list[dict]:
-        from apps.libraries.access import active_memberships
-        from apps.libraries.branding import branding_data
-        from apps.privacy.services import libraries_with_pending_policy
+    def get_membership(self, user: User) -> dict:
+        """member, pending or rejected (ages 15-17), or none (staff-only accounts)."""
+        from apps.libraries.models import Library
+        from apps.libraries.views import membership_status
 
-        memberships = active_memberships(user).select_related("library").order_by("library__name")
-        pending = libraries_with_pending_policy(user, [m.library_id for m in memberships])
-        return [
-            {
-                "library_id": m.library_id,
-                "library_name": m.library.brand_name,
-                "branding": branding_data(m.library),
-                # A new version of the library's own privacy policy waits for acceptance.
-                "policy_pending": m.library_id in pending,
-            }
-            for m in memberships
-        ]
+        library = Library.solo_or_none()
+        if library is None:
+            return {"status": "none", "rejection_reason": None}
+        return membership_status(user, library)
 
     def get_profile_complete(self, user: User) -> bool:
         from apps.libraries.services import missing_profile_fields
@@ -146,9 +128,8 @@ class UserSerializer(serializers.ModelSerializer):
             "neighborhood",
             "city",
             "state",
-            "is_platform_admin",
-            "staff_roles",
-            "memberships",
+            "staff_role",
+            "membership",
             "profile_complete",
             "pending_documents",
             "is_minor",

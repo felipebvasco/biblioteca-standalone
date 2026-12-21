@@ -12,7 +12,7 @@ from apps.accounts.tests.factories import CPF_1, PASSWORD, make_user, registrati
 from apps.audit.log import record
 from apps.audit.models import Action, AuditEvent
 from apps.libraries.models import StaffRole
-from apps.libraries.tests.factories import LIBRARY_PAYLOAD, give_role, make_library, make_person
+from apps.libraries.tests.factories import give_role, make_library, make_person
 
 pytestmark = pytest.mark.django_db
 
@@ -73,27 +73,6 @@ def test_no_secrets_in_metadata() -> None:
         assert "S3cret" not in str(event.metadata)
 
 
-def test_library_and_staff_actions_are_recorded() -> None:
-    admin = make_person(0, is_superuser=True, is_staff=True)
-    client = APIClient()
-    client.force_authenticate(admin)
-    response = client.post(
-        reverse("platform-libraries"),
-        {**LIBRARY_PAYLOAD, "owner": {"cpf": make_person(1).cpf}},
-        format="json",
-    )
-    library_id = response.json()["id"]
-    client.patch(
-        reverse("platform-library-detail", args=[library_id]), {"is_active": False}, format="json"
-    )
-
-    assert actions() == [Action.LIBRARY_CREATED, Action.STAFF_ADDED, Action.LIBRARY_SUSPENDED]
-    created = AuditEvent.objects.get(action=Action.LIBRARY_CREATED)
-    assert created.actor == admin
-    assert created.library_id == library_id
-    assert created.target_type == "libraries.library"
-
-
 def test_staff_role_change_records_before_and_after() -> None:
     library = make_library()
     owner = make_person(0)
@@ -103,7 +82,7 @@ def test_staff_role_change_records_before_and_after() -> None:
     client.force_authenticate(owner)
 
     client.patch(
-        reverse("library-staff-detail", args=[library.pk, staff.pk]),
+        reverse("library-staff-detail", args=[staff.pk]),
         {"role": "manager"},
         format="json",
     )
@@ -113,13 +92,11 @@ def test_staff_role_change_records_before_and_after() -> None:
     assert event.library == library
 
 
-def test_join_and_leave_are_recorded() -> None:
-    library = make_library()
+def test_becoming_a_member_is_recorded() -> None:
     client = APIClient()
     client.force_authenticate(make_person(1))
-    client.post(reverse("library-join", args=[library.pk]))
-    client.post(reverse("library-leave", args=[library.pk]))
-    assert actions() == [Action.MEMBER_JOINED, Action.MEMBER_LEFT]
+    client.post(reverse("library-membership"))
+    assert actions() == [Action.MEMBER_JOINED]
 
 
 def test_prune_removes_only_events_older_than_retention(settings) -> None:

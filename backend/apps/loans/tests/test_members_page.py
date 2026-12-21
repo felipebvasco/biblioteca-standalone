@@ -17,7 +17,7 @@ pytestmark = pytest.mark.django_db
 
 
 def members(worker, library, **params):
-    url = reverse("library-members", args=[library.pk])
+    url = reverse("library-members")
     return client_for(worker).get(url, params)
 
 

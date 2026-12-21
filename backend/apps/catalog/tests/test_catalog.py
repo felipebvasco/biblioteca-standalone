@@ -53,10 +53,10 @@ def book_payload(**extra) -> dict:
 
 
 def create(client, library, **extra):
-    return client.post(reverse("books", args=[library.pk]), book_payload(**extra), format="json")
+    return client.post(reverse("books"), book_payload(**extra), format="json")
 
 
-def test_staff_creates_book_with_copies_numbered_per_library(library, worker) -> None:
+def test_staff_creates_book_with_copies_numbered_in_one_sequence(library, worker) -> None:
     client = client_for(worker)
     romance = Genre.objects.get(name_pt="Romance", library=None)
     response = create(client, library, isbn="85-359-0277-5", genres=[romance.pk], copies=3)
@@ -70,11 +70,11 @@ def test_staff_creates_book_with_copies_numbered_per_library(library, worker) ->
     )
     assert numbers == [1, 2, 3]
 
-    other = make_library(name="Outra", cnpj="11444777000161")
-    book = Book.objects.create(library=other, title="X", age_rating="L")
-    assert services.add_copies(book, 1)[0].registration_number == 1  # own counter, no gaps
+    # One sequence for the whole collection, without gaps.
+    book = Book.objects.create(library=library, title="X", age_rating="L")
+    assert services.add_copies(book, 1)[0].registration_number == 4
     assert (
-        services.add_copies(Book.objects.get(isbn="9788535902778"), 1)[0].registration_number == 4
+        services.add_copies(Book.objects.get(isbn="9788535902778"), 1)[0].registration_number == 5
     )
     assert AuditEvent.objects.filter(action=Action.BOOK_CREATED).count() == 1
 
@@ -94,25 +94,18 @@ def test_duplicate_isbn_in_same_library_refused(library, worker) -> None:
     assert "isbn" in response.json()
 
 
-def test_other_library_genre_refused(library, worker) -> None:
-    other = make_library(name="Outra", cnpj="11444777000161")
-    foreign = Genre.objects.create(library=other, name_pt="Cordel", name_en="Cordel")
-    response = create(client_for(worker), library, genres=[foreign.pk])
-    assert response.status_code == 400
-
-
 def test_members_and_visitors_browse_but_cannot_edit(library, worker) -> None:
     create(client_for(worker), library, copies=1)
     visitor = make_person(1)
     client = client_for(visitor)
-    listing = client.get(reverse("books", args=[library.pk]))
+    listing = client.get(reverse("books"))
     assert listing.status_code == 200
     assert listing.json()["count"] == 1
     assert listing.json()["library"] == {"id": library.pk, "name": library.name, "is_staff": False}
     assert create(client, library).status_code == 403
     book = Book.objects.get()
-    assert client.get(reverse("book-copies", args=[library.pk, book.pk])).status_code == 403
-    url = reverse("book-detail", args=[library.pk, book.pk])
+    assert client.get(reverse("book-copies", args=[book.pk])).status_code == 403
+    url = reverse("book-detail", args=[book.pk])
     assert client.patch(url, {"title": "Y"}, format="json").status_code == 403
 
 
@@ -136,7 +129,7 @@ def test_search_and_filters(library, worker) -> None:
         age_rating="18",
         isbn="9788581050393",
     )
-    url = reverse("books", args=[library.pk])
+    url = reverse("books")
 
     def titles(**params):
         return [b["title"] for b in client.get(url, params).json()["results"]]
@@ -154,7 +147,7 @@ def test_minor_sees_restricted_books_marked(library, worker) -> None:
     minor = make_person(1, birth_date=date(timezone_year() - 15, 1, 1))
     make_member(minor, library)
     adult = make_person(2)
-    url = reverse("books", args=[library.pk])
+    url = reverse("books")
     assert client_for(minor).get(url).json()["results"][0]["age_restricted"] is True
     assert client_for(adult).get(url).json()["results"][0]["age_restricted"] is False
 
@@ -168,13 +161,13 @@ def timezone_year() -> int:
 def test_deactivated_books_hidden_from_members(library, worker) -> None:
     client = client_for(worker)
     book_id = create(client, library).json()["id"]
-    url = reverse("book-detail", args=[library.pk, book_id])
+    url = reverse("book-detail", args=[book_id])
     assert client.patch(url, {"is_active": False}, format="json").status_code == 200
     assert AuditEvent.objects.filter(action=Action.BOOK_DEACTIVATED).exists()
     visitor = client_for(make_person(1))
     assert visitor.get(url).status_code == 404
-    assert visitor.get(reverse("books", args=[library.pk])).json()["count"] == 0
-    listing = client.get(reverse("books", args=[library.pk]), {"inactive": "1"}).json()
+    assert visitor.get(reverse("books")).json()["count"] == 0
+    listing = client.get(reverse("books"), {"inactive": "1"}).json()
     assert listing["count"] == 1
 
 
@@ -183,18 +176,16 @@ def test_copy_condition_changes_availability(library, worker) -> None:
     book_id = create(client, library, copies=2).json()["id"]
     copy = Copy.objects.first()
     response = client.patch(
-        reverse("copy-detail", args=[library.pk, copy.pk]), {"condition": "lost"}, format="json"
+        reverse("copy-detail", args=[copy.pk]), {"condition": "lost"}, format="json"
     )
     assert response.status_code == 200
-    detail = client.get(reverse("book-detail", args=[library.pk, book_id])).json()
+    detail = client.get(reverse("book-detail", args=[book_id])).json()
     assert detail["copies_total"] == 2
     assert detail["copies_available"] == 1
     event = AuditEvent.objects.get(action=Action.COPY_UPDATED)
     assert event.metadata["changes"] == {"condition": [CopyCondition.GOOD, "lost"]}
 
-    added = client.post(
-        reverse("book-copies", args=[library.pk, book_id]), {"count": 2}, format="json"
-    )
+    added = client.post(reverse("book-copies", args=[book_id]), {"count": 2}, format="json")
     assert [c["registration_number"] for c in added.json()] == [3, 4]
 
 
@@ -202,7 +193,7 @@ def test_cover_upload_is_reencoded_and_resized(library, worker) -> None:
     client = client_for(worker)
     book_id = create(client, library).json()["id"]
     upload = SimpleUploadedFile("capa.png", png_bytes(), content_type="image/png")
-    url = reverse("book-cover", args=[library.pk, book_id])
+    url = reverse("book-cover", args=[book_id])
     response = client.post(url, {"cover": upload}, format="multipart")
     assert response.status_code == 200
     book = Book.objects.get()
@@ -235,7 +226,7 @@ def test_lookup_endpoint_stashes_cover_and_suggests(library, worker, monkeypatch
     )
     monkeypatch.setattr(covers, "download", lambda url: covers.to_jpeg(png_bytes((300, 450))))
     client = client_for(worker)
-    response = client.get(reverse("isbn-lookup", args=[library.pk, "9788581050393"]))
+    response = client.get(reverse("isbn-lookup", args=["9788581050393"]))
     body = response.json()
     assert body["found"] is True
     assert body["sources"] == {"title": "Google Books", "cover_url": "Google Books"}
@@ -243,7 +234,7 @@ def test_lookup_endpoint_stashes_cover_and_suggests(library, worker, monkeypatch
     horror = Genre.objects.get(name_pt="Terror", library=None)
     assert body["suggested_genre_ids"] == [horror.pk]
     assert "cover_url" not in body
-    preview = client.get(reverse("stashed-cover", args=[library.pk, body["cover_token"]]))
+    preview = client.get(reverse("stashed-cover", args=[body["cover_token"]]))
     assert preview["Content-Type"] == "image/jpeg"
 
     created = create(client, library, title="It", cover_token=body["cover_token"])
@@ -252,12 +243,12 @@ def test_lookup_endpoint_stashes_cover_and_suggests(library, worker, monkeypatch
 
 def test_lookup_invalid_unavailable_and_staff_only(library, worker, monkeypatch) -> None:
     client = client_for(worker)
-    assert client.get(reverse("isbn-lookup", args=[library.pk, "123"])).status_code == 400
+    assert client.get(reverse("isbn-lookup", args=["123"])).status_code == 400
     with mock.patch.object(isbn, "lookup", side_effect=isbn.LookupUnavailable):
-        response = client.get(reverse("isbn-lookup", args=[library.pk, "9788535902778"]))
+        response = client.get(reverse("isbn-lookup", args=["9788535902778"]))
     assert response.status_code == 503
     visitor = client_for(make_person(1))
-    url = reverse("isbn-lookup", args=[library.pk, "9788535902778"])
+    url = reverse("isbn-lookup", args=["9788535902778"])
     assert visitor.get(url).status_code == 403
 
 
@@ -268,7 +259,7 @@ def test_cover_download_refuses_private_hosts() -> None:
 
 
 def test_managers_add_genres_workers_cannot(library, worker) -> None:
-    url = reverse("genres", args=[library.pk])
+    url = reverse("genres")
     payload = {"name_pt": "Cordel", "name_en": "Cordel"}
     assert client_for(worker).post(url, payload, format="json").status_code == 403
     manager = make_person(1)
@@ -281,7 +272,3 @@ def test_managers_add_genres_workers_cannot(library, worker) -> None:
     )
     names = [g["name"] for g in client.get(url).json()]
     assert "Cordel" in names and "Policial" in names and len(names) == 30
-    other = make_library(name="Outra", cnpj="11444777000161")
-    assert "Cordel" not in [
-        g["name"] for g in client.get(reverse("genres", args=[other.pk])).json()
-    ]

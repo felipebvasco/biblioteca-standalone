@@ -3,7 +3,7 @@ from django.urls import path
 from . import magazine_views as mviews
 from . import views
 
-prefix = "libraries/<int:library_id>/"
+prefix = "library/"
 
 urlpatterns = [
     path(f"{prefix}catalog/isbn/<str:value>/", views.IsbnLookup.as_view(), name="isbn-lookup"),

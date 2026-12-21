@@ -13,7 +13,6 @@ from apps.audit.viewer import browser
 from apps.catalog import services as catalog
 from apps.catalog.models import Book
 from apps.fines.models import Fine, FineReason, FineStatus
-from apps.legal.models import LegalDocument
 from apps.libraries.models import LibraryStaff, StaffRole
 from apps.libraries.tests.factories import give_role, make_library, make_member, make_person
 from apps.loans.models import Loan, LoanStatus, Reservation
@@ -72,11 +71,6 @@ def member(library):
 
 
 @pytest.fixture
-def admin():
-    return make_person(4, full_name="Admin Plataforma", is_superuser=True, is_staff=True)
-
-
-@pytest.fixture
 def loan(library, member):
     book = Book.objects.create(library=library, title="O Cortiço", age_rating="L")
     copy = catalog.add_copies(book, 1)[0]
@@ -99,39 +93,33 @@ def results(response) -> list[dict]:
 
 
 def test_only_owners_and_managers_of_the_library_open_it(library, owner, manager, worker, member):
-    url = reverse("library-audit", args=[library.pk])
+    url = reverse("library-audit")
     assert client_for(owner).get(url).status_code == 200
     assert client_for(manager).get(url).status_code == 200
     assert client_for(worker).get(url).status_code == 403
     assert client_for(member).get(url).status_code == 403
     assert APIClient().get(url).status_code == 403
-    other = make_library("Outra", cnpj="11444777000161")
-    outsider = make_person(5)
-    give_role(outsider, other, StaffRole.OWNER)
-    assert client_for(outsider).get(url).status_code == 403
-    assert (
-        client_for(worker).get(reverse("library-audit-options", args=[library.pk])).status_code
-        == 403
-    )
-
-
-def test_platform_view_is_for_the_platform_admin_only(owner, admin):
-    assert client_for(owner).get(reverse("platform-audit")).status_code == 403
-    assert client_for(admin).get(reverse("platform-audit")).status_code == 200
+    assert client_for(worker).get(reverse("library-audit-options")).status_code == 403
 
 
 # --- What the library sees --------------------------------------------------------------------
 
 
-def test_library_sees_its_own_events_only(library, manager, member, loan):
-    other = make_library("Outra", cnpj="11444777000161")
+def test_managers_see_library_events_but_not_account_or_administration(
+    library, manager, member, loan
+):
     event(Action.LOAN_RETURNED, actor=manager, library=library, target=loan, condition="damaged")
-    event(Action.LOAN_REQUESTED, actor=member, library=other)
-    event(Action.LOGIN, actor=member)  # the member's own account: not the library's business
+    event(Action.LOGIN, actor=member)  # a person's own account: owners only
     event(Action.DATA_EXPORTED, actor=member, target=member, format="json")
+    event(Action.LIBRARY_UPDATED, actor=manager, library=library, target=library)
 
-    rows = results(client_for(manager).get(reverse("library-audit", args=[library.pk])))
-    assert [row["action"] for row in rows] == [Action.LOAN_RETURNED]
+    first = results(client_for(manager).get(reverse("library-audit")))
+    assert [row["action"] for row in first] == [Action.LOAN_RETURNED]
+    # Asking for a hidden category or action directly changes nothing.
+    for params in ({"category": "account"}, {"action": "auth.login"}):
+        rows = results(client_for(manager).get(reverse("library-audit"), params))
+        assert Action.LOGIN not in [row["action"] for row in rows]
+    rows = first
     row = rows[0]
     assert row["action_label"] == "Empréstimo devolvido"
     assert row["actor"] == {"id": manager.pk, "name": "Diego Gerente", "role": "manager"}
@@ -190,10 +178,7 @@ def test_readable_details(library, owner, manager, member, loan):
         for_holiday=True,
         deadlines_moved=1,
     )
-    rows = {
-        row["action"]: row
-        for row in results(client_for(owner).get(reverse("library-audit", args=[library.pk])))
-    }
+    rows = {row["action"]: row for row in results(client_for(owner).get(reverse("library-audit")))}
 
     charged = rows[Action.FINE_CHARGED]
     assert charged["target"] == "Carla Membro · R$ 50,00"
@@ -216,7 +201,7 @@ def test_readable_details(library, owner, manager, member, loan):
 
 def test_labels_follow_the_language(library, manager, loan):
     event(Action.LOAN_RETURNED, actor=manager, library=library, target=loan, condition="good")
-    rows = results(client_for(manager, "en").get(reverse("library-audit", args=[library.pk])))
+    rows = results(client_for(manager, "en").get(reverse("library-audit")))
     assert rows[0]["action_label"] == "Loan returned"
     assert rows[0]["summary"] == "Good"
     assert rows[0]["target"] == "O Cortiço · reg. no. 000001 · Carla Membro"
@@ -227,7 +212,7 @@ def test_filters(library, owner, manager, member, loan):
     event(Action.LOAN_REQUESTED, actor=member, library=library, target=loan, when=local(today))
     event(Action.FINE_WAIVED, actor=manager, library=library, when=local(today), amount="5.00")
     event(Action.BOOK_UPDATED, actor=owner, library=library, when=local(today - timedelta(days=10)))
-    url = reverse("library-audit", args=[library.pk])
+    url = reverse("library-audit")
     client = client_for(owner)
 
     def actions(**params) -> list[str]:
@@ -254,7 +239,7 @@ def test_days_follow_sao_paulo_time(library, owner, member):
     day = date(2026, 12, 10)
     # 23:30 in São Paulo is already the next day in UTC: it still belongs to the 10th.
     event(Action.MEMBER_JOINED, actor=member, library=library, when=local(day, 23, 30))
-    url = reverse("library-audit", args=[library.pk])
+    url = reverse("library-audit")
     on_the_day = results(client_for(owner).get(url, {"start": "2026-12-10", "end": "2026-12-10"}))
     assert len(on_the_day) == 1
     assert on_the_day[0]["created_at"].startswith("2026-12-10T23:30")
@@ -263,16 +248,36 @@ def test_days_follow_sao_paulo_time(library, owner, member):
 
 
 def test_filter_options_list_categories_with_their_actions(library, owner):
-    response = client_for(owner).get(reverse("library-audit-options", args=[library.pk]))
+    response = client_for(owner).get(reverse("library-audit-options"))
     categories = {c["value"]: c for c in response.json()["categories"]}
     assert categories["fines"]["label"] == "Multas"
     assert {"value": "fines.waived", "label": "Multa perdoada"} in categories["fines"]["actions"]
-    every = [a["value"] for c in categories.values() for a in c["actions"]]
-    assert "auth.login" not in every  # never a library event
+    assert categories["account"]["label"] == "Contas e segurança"
+    assert {"value": "auth.login", "label": "Login"} in categories["account"]["actions"]
+
+
+def test_owners_see_account_security_and_administration_events(library, owner, member):
+    event(Action.LOGIN_FAILED, attempted_cpf="52998224725")
+    event(Action.DATA_EXPORTED, actor=member, target=member, format="json")
+    event(Action.LIBRARY_UPDATED, actor=owner, library=library, target=library)
+    rows = results(client_for(owner).get(reverse("library-audit"), {"category": "account"}))
+    assert [r["action"] for r in rows] == [Action.DATA_EXPORTED, Action.LOGIN_FAILED]
+    assert rows[1]["summary"] == "CPF digitado: 529.982.247-25"
+    admin_rows = results(
+        client_for(owner).get(reverse("library-audit"), {"category": "administration"})
+    )
+    assert [r["action"] for r in admin_rows] == [Action.LIBRARY_UPDATED]
+
+
+def test_managers_options_leave_out_owner_only_categories(library, manager):
+    response = client_for(manager).get(reverse("library-audit-options"))
+    keys = [c["value"] for c in response.json()["categories"]]
+    assert "account" not in keys and "administration" not in keys
+    assert "loans" in keys
 
 
 def test_opening_the_log_is_recorded_once_per_window(library, owner):
-    url = reverse("library-audit", args=[library.pk])
+    url = reverse("library-audit")
     client = client_for(owner)
     client.get(url, {"category": "fines", "person": "Maria"})
     client.get(url, {"category": "fines", "person": "Maria", "page": 2})  # same filters
@@ -295,7 +300,7 @@ def test_opening_the_log_is_recorded_once_per_window(library, owner):
 
 
 def test_query_count_does_not_grow_with_rows(library, owner, manager, member, loan):
-    url = reverse("library-audit", args=[library.pk])
+    url = reverse("library-audit")
 
     def add_batch() -> None:
         event(Action.LOAN_RETURNED, actor=manager, library=library, target=loan, condition="good")
@@ -320,48 +325,12 @@ def test_missing_records_have_no_label(library, owner):
     AuditEvent.objects.filter(action=Action.BOOK_UPDATED).update(
         target_type="catalog.book", target_id="999999"
     )
-    row = results(client_for(owner).get(reverse("library-audit", args=[library.pk])))[0]
+    row = results(client_for(owner).get(reverse("library-audit")))[0]
     assert row["target"] == ""
     assert row["summary"] == "Campos: título"
 
 
 # --- Platform view ----------------------------------------------------------------------------
-
-
-def test_platform_view_shows_platform_events_without_member_data(library, admin, owner, member):
-    doc = LegalDocument.objects.create(
-        kind="terms", version=7, title_pt="T", title_en="T", content_pt="x", content_en="x"
-    )
-    event(Action.LIBRARY_CREATED, actor=admin, library=library, target=library)
-    event(Action.LEGAL_DOCUMENT_PUBLISHED, actor=admin, target=doc, kind="terms", version=7)
-    event(Action.LOGIN, actor=admin)
-    # Not for the platform view:
-    event(Action.LOGIN, actor=member)
-    event(Action.LOGIN_FAILED, attempted_cpf="39172584637")
-    event(Action.LOAN_REQUESTED, actor=member, library=library)
-    event(Action.PERSONAL_DATA_VIEWED, actor=owner, library=library, user_ids=[member.pk])
-
-    response = client_for(admin).get(reverse("platform-audit"))
-    rows = results(response)
-    assert {row["action"] for row in rows} == {
-        Action.LIBRARY_CREATED,
-        Action.LEGAL_DOCUMENT_PUBLISHED,
-        Action.LOGIN,
-    }
-    created = next(row for row in rows if row["action"] == Action.LIBRARY_CREATED)
-    assert created["library"] == "Biblioteca Central"
-    assert created["target"] == "Biblioteca Central"
-    assert created["actor"]["role"] == "platform_admin"
-    published = next(row for row in rows if row["action"] == Action.LEGAL_DOCUMENT_PUBLISHED)
-    assert published["target"] == "Termos de Uso · versão 7"
-    assert published["summary"] == "Documento: Termos de Uso · Versão: 7"
-    assert "39172584637" not in response.content.decode()
-    assert "Carla Membro" not in response.content.decode()
-
-    only_legal = results(client_for(admin).get(reverse("platform-audit"), {"category": "legal"}))
-    assert [row["action"] for row in only_legal] == [Action.LEGAL_DOCUMENT_PUBLISHED]
-    options = client_for(admin).get(reverse("platform-audit-options")).json()["categories"]
-    assert [c["value"] for c in options] == ["libraries", "legal", "access"]
 
 
 # --- Personal-data reads now logged on Empréstimos, Multas and Filas ---------------------------
@@ -372,12 +341,12 @@ def viewed(view: str) -> AuditEvent:
 
 
 def test_loans_page_records_who_was_listed(library, worker, member, loan):
-    client_for(worker).get(reverse("library-loans", args=[library.pk]))
+    client_for(worker).get(reverse("library-loans"))
     assert viewed("loans").metadata["user_ids"] == [member.pk]
 
 
 def test_empty_loans_page_records_nothing(library, worker):
-    client_for(worker).get(reverse("library-loans", args=[library.pk]))
+    client_for(worker).get(reverse("library-loans"))
     assert not AuditEvent.objects.filter(action=Action.PERSONAL_DATA_VIEWED).exists()
 
 
@@ -390,7 +359,7 @@ def test_every_fines_list_records_who_was_listed(library, worker, member, loan):
         amount="3.00",
         status=FineStatus.OPEN,
     )
-    client_for(worker).get(reverse("library-fines", args=[library.pk]), {"status": "open"})
+    client_for(worker).get(reverse("library-fines"), {"status": "open"})
     logged = viewed("fines.open")
     assert logged.metadata["user_ids"] == [member.pk]
     assert logged.metadata["fines"] == [fine.pk]
@@ -398,7 +367,7 @@ def test_every_fines_list_records_who_was_listed(library, worker, member, loan):
 
 def test_waiting_line_of_an_item_records_who_was_listed(library, worker, member, loan):
     Reservation.objects.create(member=member, library=library, book=loan.copy.book)
-    client_for(worker).get(reverse("book-queue", args=[library.pk, loan.copy.book.pk]))
+    client_for(worker).get(reverse("book-queue", args=[loan.copy.book.pk]))
     assert viewed("queue").metadata["user_ids"] == [member.pk]
 
 
@@ -446,10 +415,7 @@ def test_more_readable_details(library, owner, member):
         reason="Danos",
         ends_on=None,
     )
-    rows = {
-        row["action"]: row
-        for row in results(client_for(owner).get(reverse("library-audit", args=[library.pk])))
-    }
+    rows = {row["action"]: row for row in results(client_for(owner).get(reverse("library-audit")))}
     hours = rows[Action.HOURS_UPDATED]
     assert {
         "label": "Horário de funcionamento",
@@ -501,26 +467,9 @@ def test_every_recorded_key_is_shown_readably() -> None:
     assert missing == []
 
 
-def test_library_sees_platform_admin_actions_without_their_identity(library, admin, owner):
-    event(Action.LIBRARY_UPDATED, actor=admin, library=library, target=library, fields=["phone"])
-    AuditEvent.objects.update(ip_address="10.0.0.9", user_agent="Firefox/146.0 Linux")
-    response = client_for(owner).get(reverse("library-audit", args=[library.pk]))
-    row = results(response)[0]
-    assert row["actor"] == {
-        "id": None,
-        "name": "Administração da plataforma",
-        "role": "platform_admin",
-    }
-    assert row["ip"] == "" and row["browser"] == ""
-    assert "Admin Plataforma" not in response.content.decode()
-
-
 def test_rows_of_removed_or_automatic_actors(library, owner, member):
     event(Action.MEMBER_JOINED, actor=None, library=library)
-    assert (
-        results(client_for(owner).get(reverse("library-audit", args=[library.pk])))[0]["actor"]
-        is None
-    )
+    assert results(client_for(owner).get(reverse("library-audit")))[0]["actor"] is None
 
 
 def test_former_staff_get_no_role(library, owner):
@@ -529,7 +478,7 @@ def test_former_staff_get_no_role(library, owner):
         user=former, library=library, role=StaffRole.MANAGER, is_active=False
     )
     event(Action.BOOK_UPDATED, actor=former, library=library, fields=["title"])
-    rows = results(client_for(owner).get(reverse("library-audit", args=[library.pk])))
+    rows = results(client_for(owner).get(reverse("library-audit")))
     assert next(r for r in rows if r["action"] == Action.BOOK_UPDATED)["actor"]["role"] == ""
 
 
@@ -538,72 +487,26 @@ def test_retention_period_bounds_the_log(library, owner, member):
     event(
         Action.MEMBER_JOINED, actor=member, library=library, when=local(today - timedelta(days=400))
     )
-    event(Action.MEMBER_LEFT, actor=member, library=library, when=local(today - timedelta(days=30)))
-    url = reverse("library-audit", args=[library.pk])
+    event(
+        Action.MEMBER_BLOCKED, actor=member, library=library, when=local(today - timedelta(days=30))
+    )
+    url = reverse("library-audit")
     rows = results(client_for(owner).get(url, {"start": str(today - timedelta(days=1000))}))
-    assert [r["action"] for r in rows if r["action"] != Action.AUDIT_VIEWED] == [Action.MEMBER_LEFT]
+    assert [r["action"] for r in rows if r["action"] != Action.AUDIT_VIEWED] == [
+        Action.MEMBER_BLOCKED
+    ]
 
 
-def test_filter_menu_offers_only_actions_a_library_can_have(library, owner):
-    response = client_for(owner).get(reverse("library-audit-options", args=[library.pk]))
+def test_filter_menu_for_managers_leaves_out_account_actions(library, manager):
+    response = client_for(manager).get(reverse("library-audit-options"))
     offered = {a["value"] for c in response.json()["categories"] for a in c["actions"]}
     assert "privacy.personal_data_viewed" in offered
     assert "accounts.photo_removed" in offered  # staff remove card photos in the library
-    for account_only in ("privacy.email_changed", "privacy.data_exported", "accounts.photo_added"):
-        assert account_only not in offered
-    english = client_for(owner, "en").get(reverse("library-audit-options", args=[library.pk]))
+    account_only = ("privacy.email_changed", "privacy.data_exported", "accounts.photo_added")
+    for action in account_only:
+        assert action not in offered
+    english = client_for(manager, "en").get(reverse("library-audit-options"))
     assert english.json()["categories"][0]["label"] == "Loans and waiting lines"
-
-
-def test_platform_shows_first_owners_only_and_keeps_history(library, admin, owner):
-    first = LibraryStaff.objects.get(user=owner, library=library)
-    event(
-        Action.STAFF_ADDED,
-        actor=admin,
-        library=library,
-        target=first,
-        role="owner",
-        first_owner=True,
-    )
-    # A platform admin who also owns a library and adds a worker there: not a platform event.
-    worker = make_person(2, full_name="Maria Funcionária")
-    staff = LibraryStaff.objects.create(user=worker, library=library, role=StaffRole.WORKER)
-    event(Action.STAFF_ADDED, actor=admin, library=library, target=staff, role="worker")
-    # The admin who created a library was removed later: the history stays.
-    event(Action.LIBRARY_CREATED, actor=None, library=library, target=library)
-
-    response = client_for(admin).get(reverse("platform-audit"), {"category": "libraries"})
-    rows = results(response)
-    assert sorted(r["action"] for r in rows) == [Action.LIBRARY_CREATED, Action.STAFF_ADDED]
-    assert next(r for r in rows if r["action"] == Action.STAFF_ADDED)["target"] == "Ana Dona"
-    assert "Maria Funcionária" not in response.content.decode()
-
-
-def test_opening_the_platform_view_is_recorded_under_access(admin):
-    client = client_for(admin, "en")
-    client.get(reverse("platform-audit"), {"category": "legal", "person": "ignored"})
-    view = AuditEvent.objects.get(action=Action.AUDIT_VIEWED)
-    assert view.library is None
-    assert view.metadata == {"filters": {"category": "legal"}}
-    rows = results(client.get(reverse("platform-audit"), {"category": "access"}))
-    # This request's own record is written after the list is read.
-    assert [r["action_label"] for r in rows] == ["Audit log viewed"]
-
-
-def test_platform_query_count_does_not_grow_with_rows(library, admin):
-    client = client_for(admin)
-    url = reverse("platform-audit")
-    event(Action.LIBRARY_CREATED, actor=admin, library=library, target=library)
-    client.get(url)
-    with CaptureQueriesContext(connection) as few:
-        client.get(url)
-    for _ in range(10):
-        event(
-            Action.LIBRARY_UPDATED, actor=admin, library=library, target=library, fields=["phone"]
-        )
-    with CaptureQueriesContext(connection) as many:
-        client.get(url)
-    assert len(many) == len(few)
 
 
 @pytest.mark.parametrize("status", ["pending", "open", "weeks4", "weeks8", "closed"])
@@ -623,7 +526,7 @@ def test_each_fines_list_is_recorded(library, worker, member, loan, status):
         closed_at=timezone.now() if status == "closed" else None,
     )
     Fine.objects.filter(pk=fine.pk).update(created_at=old)
-    client_for(worker).get(reverse("library-fines", args=[library.pk]), {"status": status})
+    client_for(worker).get(reverse("library-fines"), {"status": status})
     assert viewed(f"fines.{status}").metadata["user_ids"] == [member.pk]
 
 
@@ -633,18 +536,18 @@ def test_waiting_line_of_an_issue_names_the_item(library, worker, member):
     magazine = Magazine.objects.create(library=library, title="Piauí", age_rating="L")
     issue = Issue.objects.create(magazine=magazine, number="312", year=2026)
     Reservation.objects.create(member=member, library=library, issue=issue)
-    client_for(worker).get(reverse("issue-queue", args=[library.pk, issue.pk]))
+    client_for(worker).get(reverse("issue-queue", args=[issue.pk]))
     logged = viewed("queue")
     assert logged.target_type == "catalog.issue" and logged.target_id == str(issue.pk)
 
 
 def test_empty_waiting_line_records_nothing(library, worker, loan):
-    client_for(worker).get(reverse("book-queue", args=[library.pk, loan.copy.book.pk]))
+    client_for(worker).get(reverse("book-queue", args=[loan.copy.book.pk]))
     assert not AuditEvent.objects.filter(action=Action.PERSONAL_DATA_VIEWED).exists()
 
 
 def test_the_same_data_view_within_a_minute_is_recorded_once(library, worker, member, loan):
-    url = reverse("library-loans", args=[library.pk])
+    url = reverse("library-loans")
     client = client_for(worker)
     client.get(url)
     client.get(url)  # reloaded, or the tab came back into focus
@@ -655,15 +558,8 @@ def test_the_same_data_view_within_a_minute_is_recorded_once(library, worker, me
     assert AuditEvent.objects.filter(action=Action.PERSONAL_DATA_VIEWED).count() == 2
 
 
-def test_a_name_search_never_matches_the_platform_admin(library, admin, owner):
-    event(Action.LIBRARY_UPDATED, actor=admin, library=library, target=library, fields=["phone"])
-    url = reverse("library-audit", args=[library.pk])
-    rows = results(client_for(owner).get(url, {"person": "Admin"}))
-    assert [r for r in rows if r["action"] != Action.AUDIT_VIEWED] == []
-
-
 def test_only_applied_filters_are_stored_in_the_view_record(library, owner):
-    url = reverse("library-audit", args=[library.pk])
+    url = reverse("library-audit")
     client_for(owner).get(url, {"category": "nonsense", "action": "x" * 500, "person": "Ana"})
     view = AuditEvent.objects.get(action=Action.AUDIT_VIEWED)
     assert view.metadata == {"filters": {"person": "Ana"}}

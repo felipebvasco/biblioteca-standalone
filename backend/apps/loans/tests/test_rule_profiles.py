@@ -34,15 +34,15 @@ def manager(library):
 
 
 def profiles_url(library):
-    return reverse("loan-profiles", args=[library.pk])
+    return reverse("loan-profiles")
 
 
 def profile_url(library, profile):
-    return reverse("loan-profile", args=[library.pk, profile.pk])
+    return reverse("loan-profile", args=[profile.pk])
 
 
 def set_profile(staff, library, book, profile):
-    url = reverse("book-detail", args=[library.pk, book.pk])
+    url = reverse("book-detail", args=[book.pk])
     return client_for(staff).patch(
         url, {"rule_profile": profile.pk if profile else None}, format="json"
     )
@@ -77,7 +77,7 @@ def test_profile_rules_apply_at_pickup_and_stay_with_the_loan(
     assert set_profile(worker, library, book, profile).status_code == 200
 
     # Members see only what differs from the general rule (7 days, 1 renewal).
-    listed = client_for(member).get(reverse("books", args=[library.pk])).json()["results"]
+    listed = client_for(member).get(reverse("books")).json()["results"]
     assert listed[0]["loan_rule"] == {"local_only": False, "loan_days": 3, "renewals_allowed": 0}
 
     loan_id = request_book(client_for(member), library, book).json()["id"]
@@ -110,12 +110,12 @@ def test_reading_only_cancels_requests_and_lines(
     other = make_person(3)
     make_member(other, library)
     loan_id = request_book(client_for(member), library, book).json()["id"]
-    line = client_for(other).post(reverse("book-reserve", args=[library.pk, book.pk]))
+    line = client_for(other).post(reverse("book-reserve", args=[book.pk]))
     assert line.status_code == 201
 
     profile = LoanRuleProfile.objects.create(library=library, name="Obra rara")
     assert set_profile(worker, library, book, profile).status_code == 200
-    staff_view = client_for(worker).get(reverse("book-detail", args=[library.pk, book.pk]))
+    staff_view = client_for(worker).get(reverse("book-detail", args=[book.pk]))
     assert staff_view.json()["local_only_impact"] == {"requests": 1, "lines": 1}
 
     mail.outbox.clear()
@@ -131,7 +131,7 @@ def test_reading_only_cancels_requests_and_lines(
     assert sorted(m.to[0] for m in mail.outbox) == sorted([member.email, other.email])
 
     # Shown in the catalog, not lent, and out of the "available" filter.
-    url = reverse("books", args=[library.pk])
+    url = reverse("books")
     shown = client_for(member).get(url).json()["results"][0]
     assert shown["loan_rule"]["local_only"] is True
     assert client_for(member).get(url, {"available": "1"}).json()["results"] == []
@@ -153,12 +153,3 @@ def test_deleting_a_profile_puts_its_books_back_on_the_general_rule(
     # Soft delete: the name can be used again.
     reuse = client_for(manager).post(profiles_url(library), {"name": "Lançamento"}, format="json")
     assert reuse.status_code == 201
-
-
-def test_a_profile_of_another_library_is_refused(library, worker, book) -> None:
-    from apps.libraries.tests.factories import make_library
-
-    elsewhere = make_library("Outra", "11444777000161")
-    foreign = LoanRuleProfile.objects.create(library=elsewhere, name="Rara", local_only=True)
-    response = set_profile(worker, library, book, foreign)
-    assert response.status_code == 400 and "rule_profile" in response.json()

@@ -12,16 +12,11 @@ from apps.audit.viewer import rows
 from apps.catalog import services as catalog
 from apps.catalog.models import Book
 from apps.libraries.models import LibraryCard, StaffRole
-from apps.libraries.services import RuleViolation
 from apps.libraries.tests.factories import give_role, make_library, make_member, make_person
-from apps.loans import services as loans
-from apps.loans.models import Loan, LoanStatus
 from apps.privacy import services
 from apps.privacy.models import (
     DataProtectionOfficer,
     DataRequest,
-    LibraryPolicy,
-    LibraryPolicyConsent,
     RequestStatus,
 )
 
@@ -67,21 +62,9 @@ def member(library):
     return person
 
 
-def publish(library, by, version_texts="v"):
-    return services.publish_policy(
-        library,
-        by,
-        None,
-        content_pt=f"Política {version_texts}",
-        content_en=f"Policy {version_texts}",
-        changes_pt="Mudou",
-        changes_en="Changed",
-    )
-
-
 def ask(client, library, kind="correction", description="Meu telefone está errado"):
     return client.post(
-        reverse("privacy-my-requests", args=[library.pk]),
+        reverse("privacy-my-requests"),
         {"kind": kind, "description": description},
         format="json",
     )
@@ -92,26 +75,14 @@ def ask(client, library, kind="correction", description="Meu telefone está erra
 
 @pytest.mark.parametrize(
     "name",
-    ["privacy-requests", "privacy-policy", "privacy-dpo"],
+    ["privacy-requests", "privacy-dpo"],
 )
 def test_panel_is_for_owners_and_managers_only(name, library, owner, manager, worker, member):
-    url = reverse(name, args=[library.pk])
+    url = reverse(name)
     assert client_for(owner).get(url).status_code == 200
     assert client_for(manager).get(url).status_code == 200
     assert client_for(worker).get(url).status_code == 403
     assert client_for(member).get(url).status_code == 403
-
-
-def test_other_librarys_requests_are_not_reachable(library, manager, member):
-    other = make_library("Outra", cnpj="11444777000161")
-    stranger = make_person(4)
-    make_member(stranger, other)
-    data_request = services.create_request(stranger, other, "access", "Quero meus dados", None)
-    url = reverse("privacy-request", args=[library.pk, data_request.pk])
-    assert client_for(manager).get(url).status_code == 404
-    status_url = reverse("privacy-request-status", args=[library.pk, data_request.pk])
-    response = client_for(manager).post(status_url, {"status": "in_review"}, format="json")
-    assert response.status_code == 404
 
 
 # --- Requests -------------------------------------------------------------------------------
@@ -143,10 +114,6 @@ def test_former_members_can_still_ask(library, member):
     assert ask(client_for(member), library).status_code == 201
 
 
-def test_people_who_never_joined_cannot_ask(library):
-    assert ask(client_for(make_person(4)), library).status_code == 400
-
-
 def test_one_open_request_per_kind(library, member):
     client = client_for(member)
     assert ask(client, library).status_code == 201
@@ -165,9 +132,7 @@ def test_one_open_request_per_kind(library, member):
     ],
 )
 def test_invalid_requests(library, member, data, field):
-    response = client_for(member).post(
-        reverse("privacy-my-requests", args=[library.pk]), data, format="json"
-    )
+    response = client_for(member).post(reverse("privacy-my-requests"), data, format="json")
     assert response.status_code == 400
     assert field in response.json()
 
@@ -181,7 +146,7 @@ def test_staff_list_counts_and_due_soon(library, manager, member):
     LibraryCard.objects.create(library=library, user=member, number="45108679")
 
     client = client_for(manager)
-    url = reverse("privacy-requests", args=[library.pk])
+    url = reverse("privacy-requests")
     body = client.get(url).json()
     assert body["counts"] == {"open": 2, "due": 1, "closed": 1, "all": 3}
     assert [r["id"] for r in body["results"]] == [soon.pk, later.pk]  # nearest deadline first
@@ -199,11 +164,7 @@ def test_staff_list_counts_and_due_soon(library, manager, member):
 
 def test_opening_a_request_is_recorded(library, manager, member):
     data_request = services.create_request(member, library, "access", "Quero meus dados", None)
-    body = (
-        client_for(manager)
-        .get(reverse("privacy-request", args=[library.pk, data_request.pk]))
-        .json()
-    )
+    body = client_for(manager).get(reverse("privacy-request", args=[data_request.pk])).json()
     assert body["description"] == "Quero meus dados"
     assert [u["status"] for u in body["updates"]] == ["received"]
     viewed = AuditEvent.objects.get(action=Action.PERSONAL_DATA_VIEWED)
@@ -214,7 +175,7 @@ def test_opening_a_request_is_recorded(library, manager, member):
 def test_status_flow_with_emails(library, manager, member, django_capture_on_commit_callbacks):
     data_request = services.create_request(member, library, "correction", "Telefone", None)
     client = client_for(manager)
-    url = reverse("privacy-request-status", args=[library.pk, data_request.pk])
+    url = reverse("privacy-request-status", args=[data_request.pk])
 
     with django_capture_on_commit_callbacks(execute=True):
         assert client.post(url, {"status": "in_review"}, format="json").status_code == 200
@@ -250,7 +211,7 @@ def test_email_goes_out_in_the_members_language(
     data_request = services.create_request(member, library, "access", "My data", None)
     with django_capture_on_commit_callbacks(execute=True):
         client_for(manager).post(
-            reverse("privacy-request-status", args=[library.pk, data_request.pk]),
+            reverse("privacy-request-status", args=[data_request.pk]),
             {"status": "refused", "answer": "We need your card number."},
             format="json",
         )
@@ -265,7 +226,7 @@ def test_draft_is_saved_without_sending(
     data_request = services.create_request(member, library, "access", "Quero", None)
     with django_capture_on_commit_callbacks(execute=True):
         response = client_for(manager).patch(
-            reverse("privacy-request", args=[library.pk, data_request.pk]),
+            reverse("privacy-request", args=[data_request.pk]),
             {"draft_answer": "Rascunho"},
             format="json",
         )
@@ -279,7 +240,7 @@ def test_member_sees_own_requests_only(library, member):
     make_member(other, library)
     services.create_request(other, library, "access", "Dados do outro", None)
     mine = services.create_request(member, library, "sharing", "Com quem?", None)
-    body = client_for(member).get(reverse("library-privacy", args=[library.pk])).json()
+    body = client_for(member).get(reverse("library-privacy")).json()
     assert [r["id"] for r in body["requests"]] == [mine.pk]
     assert body["can_request"] is True
     assert len(body["kinds"]) == 10
@@ -291,78 +252,6 @@ def test_member_sees_own_requests_only(library, member):
 # --- Policy ---------------------------------------------------------------------------------
 
 
-def test_publish_versions_and_summary_required_after_the_first(library, manager):
-    client = client_for(manager)
-    url = reverse("privacy-policy", args=[library.pk])
-    first = client.post(url, {"content_pt": "Texto", "content_en": "Text"}, format="json")
-    assert first.status_code == 201
-    assert first.json()["version"] == 1
-    no_summary = client.post(url, {"content_pt": "Texto 2", "content_en": "Text 2"}, format="json")
-    assert no_summary.status_code == 400
-    assert "changes_pt" in no_summary.json()
-    missing_en = client.post(url, {"content_pt": "Texto"}, format="json")
-    assert "content_en" in missing_en.json()
-    second = client.post(
-        url,
-        {
-            "content_pt": "Texto 2",
-            "content_en": "Text 2",
-            "changes_pt": "Câmeras",
-            "changes_en": "Cameras",
-        },
-        format="json",
-    )
-    assert second.json()["version"] == 2
-    body = client.get(url).json()
-    assert body["current"]["version"] == 2
-    assert [v["version"] for v in body["versions"]] == [2, 1]
-    assert AuditEvent.objects.filter(action=Action.PRIVACY_POLICY_PUBLISHED).count() == 2
-
-
-def test_published_versions_never_change(library, manager):
-    policy = publish(library, manager)
-    policy.content_pt = "Outro"
-    with pytest.raises(RuntimeError):
-        policy.save()
-
-
-def test_members_read_in_their_language(library, manager, member):
-    publish(library, manager)
-    url = reverse("library-privacy", args=[library.pk])
-    assert client_for(member).get(url).json()["policy"]["content"] == "Política v"
-    english = client_for(member, "en").get(url).json()["policy"]
-    assert english["content"] == "Policy v"
-    version = client_for(make_person(4)).get(
-        reverse("privacy-policy-version", args=[library.pk, 1])
-    )
-    assert version.status_code == 200  # policies are public, for whoever is deciding to join
-
-
-def test_join_requires_accepting_the_current_policy(library, manager):
-    publish(library, manager)
-    person = make_person(4)
-    client = client_for(person)
-    url = reverse("library-join", args=[library.pk])
-    refused = client.post(url, {}, format="json")
-    assert refused.status_code == 400
-    assert refused.json()["code"] == "policy_required"
-    assert not person.memberships.exists()
-    assert client.post(url, {"policy_version": 1}, format="json").status_code == 204
-    consent = LibraryPolicyConsent.objects.get(user=person)
-    assert consent.policy.version == 1
-    assert AuditEvent.objects.filter(action=Action.PRIVACY_POLICY_ACCEPTED).count() == 1
-
-
-def test_failed_join_records_no_acceptance(library, manager):
-    publish(library, manager)
-    person = make_person(4, complete=False)
-    response = client_for(person).post(
-        reverse("library-join", args=[library.pk]), {"policy_version": 1}, format="json"
-    )
-    assert response.json()["code"] == "profile_incomplete"
-    assert not LibraryPolicyConsent.objects.exists()
-
-
 @pytest.fixture
 def book(library):
     book = Book.objects.create(library=library, title="O Cortiço", age_rating="L")
@@ -370,76 +259,30 @@ def book(library):
     return book
 
 
-def test_new_version_blocks_only_this_library(library, manager, member, book):
-    publish(library, manager)
-    services.accept_policy(member, LibraryPolicy.objects.get(), None)
-    other = make_library("Outra", cnpj="11444777000161")
-    make_member(member, other)
-    other_book = Book.objects.create(library=other, title="Dom Casmurro", age_rating="L")
-    catalog.add_copies(other_book, 1)
-    publish(library, manager, "v2")
-
-    me = client_for(member).get(reverse("auth-me")).json()
-    pending = {m["library_name"]: m["policy_pending"] for m in me["memberships"]}
-    assert pending == {"Biblioteca Central": True, "Outra": False}
-
-    with pytest.raises(RuleViolation) as caught:
-        loans.request_loan(member, book)
-    assert caught.value.code == "policy_pending"
-    with pytest.raises(RuleViolation):
-        loans.reserve(member, book)
-    loans.request_loan(member, other_book)  # other libraries are not affected
-    # Data requests are never blocked: LGPD rights do not depend on accepting.
-    assert ask(client_for(member), library).status_code == 201
-
-
-def test_renewal_is_blocked_until_accepted(library, manager, member, book):
-    copy = book.copies.get()
-    loan = Loan.objects.create(
-        library=library,
-        member=member,
-        copy=copy,
-        status=LoanStatus.ACTIVE,
-        hold_until=timezone.localdate(),
-        due_date=timezone.localdate() + timedelta(days=3),
-    )
-    publish(library, manager)
-    with pytest.raises(RuleViolation) as caught:
-        loans.renew(loan.pk, member)
-    assert caught.value.code == "policy_pending"
-
-    client = client_for(member)
-    accept = reverse("privacy-accept", args=[library.pk])
-    stale = client.post(accept, {"version": 0}, format="json")
-    assert stale.status_code == 409
-    assert client.post(accept, {"version": 1}, format="json").status_code == 200
-    assert loans.renew(loan.pk, member).renewals == 1
-
-
-def test_only_members_accept(library, manager):
-    publish(library, manager)
-    response = client_for(make_person(4)).post(
-        reverse("privacy-accept", args=[library.pk]), {"version": 1}, format="json"
-    )
-    assert response.status_code == 403
-
-
-def test_policy_panel_counts_acceptances(library, manager, member):
-    policy = publish(library, manager)
-    services.accept_policy(member, policy, None)
-    other = make_person(4)
-    make_member(other, library)
-    body = client_for(manager).get(reverse("privacy-policy", args=[library.pk])).json()
-    assert (body["accepted_by"], body["members"]) == (1, 2)
-
-
 # --- DPO ------------------------------------------------------------------------------------
 
 
-def test_dpo_name_and_email_required_phone_optional(library, manager, member):
+def test_managers_see_the_dpo_and_acceptances_but_only_owners_edit(library, manager, member):
+    from apps.legal.services import accept, current_documents
+
+    accept(member, current_documents(), None)
     client = client_for(manager)
-    url = reverse("privacy-dpo", args=[library.pk])
-    assert client.get(url).json() == {"dpo": None}
+    url = reverse("privacy-dpo")
+    assert client.get(url).json() == {
+        "dpo": None,
+        "policy_version": 1,
+        "accepted_by": 1,
+        "members": 1,
+        "can_edit": False,
+    }
+    response = client.put(url, {"name": "Fernanda", "email": "dpo@example.com"}, format="json")
+    assert response.status_code == 403
+
+
+def test_dpo_name_and_email_required_phone_optional(library, owner, member):
+    client = client_for(owner)
+    url = reverse("privacy-dpo")
+    assert client.get(url).json()["can_edit"] is True
     missing = client.put(url, {"name": "", "email": "x"}, format="json")
     assert set(missing.json()) >= {"name", "email"}
     bad_phone = client.put(
@@ -464,7 +307,7 @@ def test_dpo_name_and_email_required_phone_optional(library, manager, member):
         ["email", "phone"],
     ]
     # Members see it on the library's privacy page.
-    body = client_for(member).get(reverse("library-privacy", args=[library.pk])).json()
+    body = client_for(member).get(reverse("library-privacy")).json()
     assert body["dpo"]["name"] == "Fernanda Rocha"
 
 
@@ -474,7 +317,6 @@ def test_dpo_name_and_email_required_phone_optional(library, manager, member):
 def test_audit_log_reads_the_new_events(library, manager, member):
     data_request = services.create_request(member, library, "correction", "Telefone", None)
     services.change_status(data_request, "refused", manager, None, answer="Não")
-    publish(library, manager)
     services.save_dpo(library, manager, None, {"name": "F", "email": "f@example.com", "phone": ""})
     events = AuditEvent.objects.filter(library=library).order_by("id")
     shown = {r["action"]: r for r in rows(list(events), library=library)}
@@ -484,23 +326,20 @@ def test_audit_log_reads_the_new_events(library, manager, member):
     )
     assert created["summary"] == "Corrigir dados incompletos, inexatos ou desatualizados"
     assert "Situação: Recusado" in shown[Action.PRIVACY_REQUEST_UPDATED]["summary"]
-    assert shown[Action.PRIVACY_POLICY_PUBLISHED]["summary"] == "Versão: 1"
     assert shown[Action.DPO_UPDATED]["summary"] == "Campos: nome, e-mail, telefone"
 
 
 def test_export_and_anonymization(library, manager, member):
-    policy = publish(library, manager)
-    services.accept_policy(member, policy, None)
     data_request = services.create_request(member, library, "access", "Meu CPF é 123", None)
     services.change_status(data_request, "answered", manager, None, answer="Segue anexo")
     data = export_data(member)
-    assert data["library_policies_accepted"][0]["version"] == 1
+    assert "library_policies_accepted" not in data
     assert data["data_requests"][0]["description"] == "Meu CPF é 123"
 
+    still_open = services.create_request(member, library, "sharing", "Com quem?", None)
     member.deletion_requested_at = timezone.now()
     member.is_active = False
     member.save()
-    still_open = services.create_request(member, library, "sharing", "Com quem?", None)
     anonymize(member)
     data_request.refresh_from_db()
     assert (data_request.description, data_request.answer) == ("", "")
@@ -524,69 +363,15 @@ def test_managers_cannot_handle_their_own_request(library, manager):
     own = services.create_request(manager, library, "access", "", None)
     client = client_for(manager)
     response = client.post(
-        reverse("privacy-request-status", args=[library.pk, own.pk]),
+        reverse("privacy-request-status", args=[own.pk]),
         {"status": "in_review"},
         format="json",
     )
     assert response.json()["code"] == "own_request"
     draft = client.patch(
-        reverse("privacy-request", args=[library.pk, own.pk]), {"draft_answer": "x"}, format="json"
+        reverse("privacy-request", args=[own.pk]), {"draft_answer": "x"}, format="json"
     )
     assert draft.json()["code"] == "own_request"
-
-
-def test_managers_cannot_change_another_librarys_policy_or_dpo(library, manager):
-    other = make_library("Outra", cnpj="11444777000161")
-    client = client_for(manager)
-    policy = client.post(
-        reverse("privacy-policy", args=[other.pk]),
-        {"content_pt": "x", "content_en": "y"},
-        format="json",
-    )
-    assert policy.status_code == 403
-    dpo = client.put(
-        reverse("privacy-dpo", args=[other.pk]),
-        {"name": "F", "email": "f@example.com"},
-        format="json",
-    )
-    assert dpo.status_code == 403
-    assert not LibraryPolicy.objects.exists()
-    assert not DataProtectionOfficer.objects.exists()
-
-
-def test_first_version_asks_current_members_too(library, manager, member):
-    publish(library, manager)
-    assert services.policy_pending(member, library)
-
-
-def test_former_members_rejoining_accept_the_current_version(library, manager, member):
-    membership = member.memberships.get()
-    membership.is_active = False
-    membership.save()
-    publish(library, manager)
-    client = client_for(member)
-    url = reverse("library-join", args=[library.pk])
-    assert client.post(url, {}, format="json").json()["code"] == "policy_required"
-    assert client.post(url, {"policy_version": 1}, format="json").status_code == 204
-
-
-def test_places_already_in_line_keep_being_served(library, manager, member, book):
-    copy = book.copies.get()
-    reader = make_person(4)
-    make_member(reader, library)
-    lent = Loan.objects.create(
-        library=library,
-        member=reader,
-        copy=copy,
-        status=LoanStatus.ACTIVE,
-        hold_until=timezone.localdate(),
-        due_date=timezone.localdate() + timedelta(days=3),
-    )
-    loans.reserve(member, book)
-    publish(library, manager)  # the member has not accepted it
-    Loan.objects.filter(pk=lent.pk).update(status=LoanStatus.RETURNED)
-    served = loans.allocate(book)
-    assert [r.member_id for r in served] == [member.pk]
 
 
 def test_answer_email_names_the_dpo(library, manager, member, django_capture_on_commit_callbacks):

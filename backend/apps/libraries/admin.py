@@ -12,9 +12,7 @@ from .models import (
 
 @admin.register(Library)
 class LibraryAdmin(admin.ModelAdmin):
-    list_display = ["name", "cnpj", "city", "state", "is_active"]
-    list_filter = ["is_active", "state"]
-    search_fields = ["name", "cnpj", "city"]
+    list_display = ["name", "cnpj", "city", "state"]
     # The look changes only through the app: it re-encodes the logo and audits each change.
     readonly_fields = ["display_name", "primary_color", "logo"]
 

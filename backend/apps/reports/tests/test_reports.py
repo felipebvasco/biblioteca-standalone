@@ -153,23 +153,18 @@ def test_custom_period_validation(today) -> None:
 
 
 def test_only_owners_and_managers_see_the_dashboard(library, manager, worker, member) -> None:
-    url = reverse("dashboard", args=[library.pk])
+    url = reverse("dashboard")
     owner = make_person(3)
     give_role(owner, library, StaffRole.OWNER)
     assert client_for(manager).get(url).status_code == 200
     assert client_for(owner).get(url).status_code == 200
     assert client_for(worker).get(url).status_code == 403
     assert client_for(member).get(url).status_code == 403
-    assert client_for(worker).get(reverse("dashboard-export", args=[library.pk])).status_code == 403
-
-
-def test_a_manager_cannot_see_another_library(library, manager) -> None:
-    other = make_library("Biblioteca do Bairro", cnpj="11444777000161")
-    assert client_for(manager).get(reverse("dashboard", args=[other.pk])).status_code == 403
+    assert client_for(worker).get(reverse("dashboard-export")).status_code == 403
 
 
 def test_invalid_period_is_a_bad_request(library, manager) -> None:
-    url = reverse("dashboard", args=[library.pk])
+    url = reverse("dashboard")
     response = client_for(manager).get(url, {"period": "custom", "start": "2026-12-10"})
     assert response.status_code == 400
 
@@ -224,7 +219,7 @@ def history(library, member, book):
 
 
 def test_dashboard_numbers(library, manager, member, book, history) -> None:
-    response = client_for(manager).get(reverse("dashboard", args=[library.pk]))
+    response = client_for(manager).get(reverse("dashboard"))
     assert response.status_code == 200
     data = response.json()
     s = data["summary"]
@@ -250,7 +245,7 @@ def test_new_members_are_split_into_adults_and_minors(library, manager) -> None:
     minor = make_person(5, birth_date=date(today.year - 16, 1, 1))
     make_member(adult, library)
     make_member(minor, library)
-    data = client_for(manager).get(reverse("dashboard", args=[library.pk])).json()
+    data = client_for(manager).get(reverse("dashboard")).json()
     assert data["summary"]["new_members"] == 2
     assert sum(data["series"]["new_adults"]) == 1
     assert sum(data["series"]["new_minors"]) == 1
@@ -260,7 +255,7 @@ def test_previous_period_members_are_counted(library, manager, member) -> None:
     LibraryMember.objects.filter(user=member).update(
         joined_at=at(timezone.localdate() - timedelta(days=45))
     )
-    data = client_for(manager).get(reverse("dashboard", args=[library.pk])).json()
+    data = client_for(manager).get(reverse("dashboard")).json()
     assert data["summary"]["new_members"] == 0
     assert data["summary"]["new_members_previous"] == 1
     assert data["summary"]["new_members_change"] == -100.0
@@ -268,7 +263,7 @@ def test_previous_period_members_are_counted(library, manager, member) -> None:
 
 def test_overdue_rows_show_name_and_card_but_never_cpf(library, manager, member, history) -> None:
     card = cards.ensure_card(member, library)
-    data = client_for(manager).get(reverse("dashboard-overdue", args=[library.pk])).json()
+    data = client_for(manager).get(reverse("dashboard-overdue")).json()
     (row,) = data
     assert row["member_name"] == member.full_name
     assert row["card_number"] == card.display_number
@@ -279,13 +274,13 @@ def test_overdue_rows_show_name_and_card_but_never_cpf(library, manager, member,
 
 
 def test_no_personal_data_view_is_logged_without_overdue_items(library, manager) -> None:
-    response = client_for(manager).get(reverse("dashboard-overdue", args=[library.pk]))
+    response = client_for(manager).get(reverse("dashboard-overdue"))
     assert response.json() == []
     assert not AuditEvent.objects.filter(action=Action.PERSONAL_DATA_VIEWED).exists()
 
 
 def test_overdue_list_is_for_management_only(library, worker) -> None:
-    url = reverse("dashboard-overdue", args=[library.pk])
+    url = reverse("dashboard-overdue")
     assert client_for(worker).get(url).status_code == 403
 
 
@@ -303,7 +298,7 @@ def test_overdue_list_query_count_does_not_grow_per_loan(
             due=today - timedelta(days=4),
             status=LoanStatus.ACTIVE,
         )
-    url = reverse("dashboard-overdue", args=[library.pk])
+    url = reverse("dashboard-overdue")
     with django_assert_max_num_queries(12):
         assert len(client_for(manager).get(url).json()) == 10
 
@@ -316,13 +311,13 @@ def test_day_boundaries_follow_sao_paulo_time(library, manager, member, book) ->
         library, member, book.copies.first(), picked=None, due=None, status=LoanStatus.ACTIVE
     )
     Loan.objects.filter(pk=loan.pk).update(picked_up_at=late_evening)
-    data = client_for(manager).get(reverse("dashboard", args=[library.pk])).json()
+    data = client_for(manager).get(reverse("dashboard")).json()
     labels = data["series"]["labels"]
     assert data["series"]["pickups"][labels.index(yesterday.isoformat())] == 1
     data = (
         client_for(manager)
         .get(
-            reverse("dashboard", args=[library.pk]),
+            reverse("dashboard"),
             {"period": "custom", "start": yesterday.isoformat(), "end": yesterday.isoformat()},
         )
         .json()
@@ -338,7 +333,7 @@ def test_online_revenue_counts_only_once_confirmed(library, manager, member, boo
     make_fine(confirmed, "6.00", FineStatus.PAID, closed=today, method=PaymentMethod.ONLINE)
     fine = make_fine(pending, "9.00", FineStatus.PENDING, method=PaymentMethod.ONLINE)
     Fine.objects.filter(pk=fine.pk).update(paid_at=at(today))
-    data = client_for(manager).get(reverse("dashboard", args=[library.pk])).json()
+    data = client_for(manager).get(reverse("dashboard")).json()
     assert data["summary"]["fine_revenue"] == "6.00"
     assert data["summary"]["fines_outstanding"] == "9.00"
     assert sum(Decimal(v) for v in data["series"]["fines_online"]) == Decimal("6.00")
@@ -352,7 +347,7 @@ def test_previous_series_is_aligned_and_keeps_every_day(
     monkeypatch.setattr(timezone, "localdate", lambda *a: date(2026, 5, 10))
     loan = make_loan(library, member, book.copies.first(), picked=None, due=None, status="returned")
     Loan.objects.filter(pk=loan.pk).update(picked_up_at=at(date(2026, 3, 31)))
-    url = reverse("dashboard", args=[library.pk])
+    url = reverse("dashboard")
     data = client_for(manager).get(url, {"period": "last_month"}).json()
     series = data["series"]
     assert len(series["labels"]) == len(series["pickups_previous"]) == 30
@@ -364,7 +359,7 @@ def test_previous_series_is_aligned_and_keeps_every_day(
 
 
 def test_export_pdf(library, manager, member, history) -> None:
-    url = reverse("dashboard-export", args=[library.pk])
+    url = reverse("dashboard-export")
     response = client_for(manager).get(url, {"kind": "pdf", "period": "7d"})
     assert response.status_code == 200
     assert response["Content-Type"] == "application/pdf"
@@ -377,7 +372,7 @@ def test_export_pdf(library, manager, member, history) -> None:
 
 
 def test_export_xlsx(library, manager, member, history) -> None:
-    url = reverse("dashboard-export", args=[library.pk])
+    url = reverse("dashboard-export")
     response = client_for(manager).get(url, {"kind": "xlsx"})
     assert response.status_code == 200
     wb = load_workbook(BytesIO(response.content))
@@ -403,12 +398,10 @@ def test_formula_like_names_are_stored_as_text(library, manager, worker, member,
     """CSV/formula injection: a name like "=HYPERLINK(...)" must never run in Excel."""
     member.full_name = '=HYPERLINK("http://example.com","Clique")'
     member.save(update_fields=["full_name"])
-    xlsx = client_for(manager).get(reverse("dashboard-export", args=[library.pk]), {"kind": "xlsx"})
+    xlsx = client_for(manager).get(reverse("dashboard-export"), {"kind": "xlsx"})
     cell = load_workbook(BytesIO(xlsx.content))["Atrasados"]["A2"]
     assert cell.value == member.full_name and cell.data_type == "s"
-    csv = client_for(worker).get(
-        reverse("library-loans-export", args=[library.pk]), {"kind": "csv"}
-    )
+    csv = client_for(worker).get(reverse("library-loans-export"), {"kind": "csv"})
     assert "'=HYPERLINK" in csv.content.decode("utf-8")
     assert "\n=HYPERLINK" not in csv.content.decode("utf-8")
 
@@ -416,20 +409,20 @@ def test_formula_like_names_are_stored_as_text(library, manager, worker, member,
 def test_pdf_survives_markup_in_the_library_name(library, manager, history) -> None:
     library.name = "Livros <b> & Cia"
     library.save(update_fields=["name"])
-    url = reverse("dashboard-export", args=[library.pk])
+    url = reverse("dashboard-export")
     assert client_for(manager).get(url, {"kind": "pdf"}).status_code == 200
 
 
 def test_export_follows_the_users_language(library, manager, history) -> None:
     manager.language = "en"
     manager.save(update_fields=["language"])
-    url = reverse("dashboard-export", args=[library.pk])
+    url = reverse("dashboard-export")
     wb = load_workbook(BytesIO(client_for(manager).get(url, {"kind": "xlsx"}).content))
     assert wb.sheetnames[0] == "Summary"
 
 
 def test_export_rejects_unknown_kind(library, manager) -> None:
-    url = reverse("dashboard-export", args=[library.pk])
+    url = reverse("dashboard-export")
     assert client_for(manager).get(url, {"kind": "doc"}).status_code == 400
 
 
@@ -437,7 +430,7 @@ def test_export_rejects_unknown_kind(library, manager) -> None:
 
 
 def test_loans_csv_respects_the_filter_and_hides_cpf(library, worker, member, history) -> None:
-    url = reverse("library-loans-export", args=[library.pk])
+    url = reverse("library-loans-export")
     response = client_for(worker).get(url, {"kind": "csv", "status": "overdue"})
     assert response.status_code == 200
     text = response.content.decode("utf-8")
@@ -457,33 +450,22 @@ def test_loans_csv_respects_the_filter_and_hides_cpf(library, worker, member, hi
 
 
 def test_loans_pdf_and_search_not_logged(library, worker, member, history) -> None:
-    url = reverse("library-loans-export", args=[library.pk])
+    url = reverse("library-loans-export")
     response = client_for(worker).get(url, {"kind": "pdf", "q": member.cpf[:5]})
     assert response.status_code == 200 and response.content.startswith(b"%PDF")
     event = AuditEvent.objects.get(action=Action.REPORT_EXPORTED)
     assert member.cpf[:5] not in str(event.metadata)
 
 
-def test_loans_export_is_for_staff_only(library, member) -> None:
-    url = reverse("library-loans-export", args=[library.pk])
+def test_loans_export_is_for_staff_only(library, member, history) -> None:
+    url = reverse("library-loans-export")
     assert client_for(member).get(url, {"kind": "csv"}).status_code == 403
-
-
-def test_loans_export_of_another_library_is_refused(library, member, history) -> None:
-    other = make_library("Biblioteca do Bairro", cnpj="11444777000161")
-    outsider = make_person(4)
-    give_role(outsider, other, StaffRole.WORKER)
-    url = reverse("library-loans-export", args=[library.pk])
-    assert client_for(outsider).get(url, {"kind": "csv"}).status_code == 403
-    own = client_for(outsider).get(
-        reverse("library-loans-export", args=[other.pk]), {"kind": "csv"}
-    )
-    assert "Dom Casmurro" not in own.content.decode("utf-8")
+    assert client_for(make_person(4)).get(url, {"kind": "csv"}).status_code == 403
 
 
 def test_loans_export_shows_card_and_issue_label(library, worker, member, history) -> None:
     card = cards.ensure_card(member, library)
-    url = reverse("library-loans-export", args=[library.pk])
+    url = reverse("library-loans-export")
     text = client_for(worker).get(url, {"kind": "csv"}).content.decode("utf-8")
     assert card.display_number in text
     assert "Revista Piauí · nº 312" in text and "Piauí - " not in text

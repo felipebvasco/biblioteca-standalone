@@ -126,21 +126,24 @@ def _activate_membership(user: User, library: Library) -> LibraryMember:
         membership.save(update_fields=["is_active", "left_at"])
     else:
         membership = LibraryMember.objects.create(library=library, user=user)
-    # The digital card comes with the membership (kept when leaving and joining again).
+    # The digital card comes with the membership (kept if the membership ends and comes back).
     cards.ensure_card(user, library)
     return membership
 
 
 @transaction.atomic
 def join_library(user: User, library: Library) -> LibraryMember | MembershipRequest:
-    """Adults join immediately. People aged 15-17 send a request that staff approve."""
+    """Starts the membership: adults at once; people aged 15-17 send a request that staff
+    approve. Called at sign-up, and later for staff-only accounts or after a refusal."""
     if missing_profile_fields(user):
         raise RuleViolation(
             "profile_incomplete",
-            str(_("Complete your personal data (birth date, phone and address) before joining.")),
+            str(
+                _("Complete your personal data (birth date, phone and address) to become a member.")
+            ),
         )
     if LibraryMember.objects.filter(library=library, user=user, is_active=True).exists():
-        raise RuleViolation("already_member", str(_("You are already a member of this library.")))
+        raise RuleViolation("already_member", str(_("You are already a member.")))
     pending = MembershipRequest.objects.filter(
         library=library, user=user, status=RequestStatus.PENDING
     )
@@ -154,7 +157,7 @@ def join_library(user: User, library: Library) -> LibraryMember | MembershipRequ
         if pending.exists():
             raise RuleViolation(
                 "request_pending",
-                str(_("Your request to join this library is already waiting for approval.")),
+                str(_("Your membership request is already waiting for approval.")),
             )
         return MembershipRequest.objects.create(library=library, user=user)
 
@@ -198,33 +201,3 @@ def reject_request(request: MembershipRequest, decided_by: User, *, reason: str)
     request.rejection_reason = reason
     request.save()
     transaction.on_commit(lambda: emails.send_membership_rejected(request))
-
-
-@transaction.atomic
-def leave_library(user: User, library: Library) -> LibraryMember:
-    membership = LibraryMember.objects.filter(library=library, user=user, is_active=True).first()
-    if membership is None:
-        raise RuleViolation("not_member", str(_("You are not a member of this library.")))
-    from apps.loans.models import Loan, LoanStatus
-    from apps.loans.services import release_member
-
-    if Loan.objects.filter(member=user, library=library, status=LoanStatus.ACTIVE).exists():
-        raise RuleViolation(
-            "open_loans",
-            str(_("Return your borrowed items before leaving.")),
-        )
-    from apps.fines.services import unsettled_fines
-
-    if unsettled_fines(user, library).exists():
-        raise RuleViolation(
-            "unpaid_fines",
-            str(
-                _("Pay your fines before leaving (or wait for the online payment to be confirmed).")
-            ),
-        )
-    # Requests waiting for pickup and places in line are cancelled (the person confirmed).
-    release_member(user, library)
-    membership.is_active = False
-    membership.left_at = timezone.now()
-    membership.save(update_fields=["is_active", "left_at"])
-    return membership

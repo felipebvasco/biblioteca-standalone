@@ -4,7 +4,6 @@ its data protection officer (DPO, "encarregado") and the members' requests about
 
 from django.conf import settings
 from django.db import models
-from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.br import validate_phone
@@ -12,70 +11,6 @@ from apps.core.br import validate_phone
 ANSWER_DAYS = 15  # art. 19 II sets 15 days for confirmation/access; used for every kind
 DESCRIPTION_MAX = 2000
 ANSWER_MAX = 5000
-
-
-class LibraryPolicy(models.Model):
-    """One published version of a library's privacy policy. Versions never change."""
-
-    library = models.ForeignKey(
-        "libraries.Library", on_delete=models.PROTECT, related_name="privacy_policies"
-    )
-    version = models.PositiveIntegerField(_("version"))
-    content_pt = models.TextField(_("text (Portuguese)"))
-    content_en = models.TextField(_("text (English)"))
-    changes_pt = models.TextField(_("summary of changes (Portuguese)"), blank=True)
-    changes_en = models.TextField(_("summary of changes (English)"), blank=True)
-    published_at = models.DateTimeField(_("published at"), auto_now_add=True)
-    published_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="+",
-    )
-
-    class Meta:
-        verbose_name = _("library privacy policy")
-        verbose_name_plural = _("library privacy policies")
-        ordering = ["library", "-version"]
-        constraints = [
-            models.UniqueConstraint(fields=["library", "version"], name="library_policy_version"),
-        ]
-
-    def __str__(self) -> str:
-        return f"{self.library} v{self.version}"
-
-    def save(self, *args, **kwargs) -> None:
-        if self.pk is not None:
-            raise RuntimeError("Published privacy policies cannot be changed.")
-        super().save(*args, **kwargs)
-
-    def localized(self, field: str) -> str:
-        """content / changes in the active language (pt-BR by default)."""
-        language = (get_language() or "pt-br").lower()
-        return getattr(self, f"{field}_{'en' if language.startswith('en') else 'pt'}")
-
-
-class LibraryPolicyConsent(models.Model):
-    """Proof that a person accepted a version of a library's policy, and when."""
-
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="library_policy_consents"
-    )
-    policy = models.ForeignKey(LibraryPolicy, on_delete=models.PROTECT, related_name="consents")
-    accepted_at = models.DateTimeField(_("accepted at"), auto_now_add=True)
-    ip_address = models.GenericIPAddressField(_("IP address"), null=True, blank=True)
-    user_agent = models.CharField(_("user agent"), max_length=255, blank=True)
-
-    class Meta:
-        verbose_name = _("library policy consent")
-        verbose_name_plural = _("library policy consents")
-        constraints = [
-            models.UniqueConstraint(fields=["user", "policy"], name="library_policy_consent"),
-        ]
-
-    def __str__(self) -> str:
-        return f"{self.user} - {self.policy}"
 
 
 class DataProtectionOfficer(models.Model):

@@ -90,7 +90,7 @@ class MagazineListCreate(LibraryScopedMixin, APIView):
 
     permission_classes = [IsAuthenticated]
 
-    def get(self, request: Request, library_id: int) -> Response:
+    def get(self, request: Request) -> Response:
         library = self.get_library()
         is_staff = staff_role_in(request.user, library) is not None
         magazines = Magazine.objects.filter(library=library).prefetch_related("genres")
@@ -126,7 +126,7 @@ class MagazineListCreate(LibraryScopedMixin, APIView):
         response.data["library"] = {"id": library.pk, "name": library.name, "is_staff": is_staff}
         return response
 
-    def post(self, request: Request, library_id: int) -> Response:
+    def post(self, request: Request) -> Response:
         library = self.get_library()
         if staff_role_in(request.user, library) is None:
             return Response(status=status.HTTP_403_FORBIDDEN)
@@ -175,10 +175,10 @@ class MagazineDetail(LibraryScopedMixin, APIView):
             data["local_only_impact"] = local_only_impact(list(issues.filter(is_active=True)))
         return data
 
-    def get(self, request: Request, library_id: int, magazine_id: int) -> Response:
+    def get(self, request: Request, magazine_id: int) -> Response:
         return Response(self.payload(request))
 
-    def patch(self, request: Request, library_id: int, magazine_id: int) -> Response:
+    def patch(self, request: Request, magazine_id: int) -> Response:
         library = self.get_library()
         if staff_role_in(request.user, library) is None:
             return Response(status=status.HTTP_403_FORBIDDEN)
@@ -225,7 +225,7 @@ class MagazineStaffMixin(StaffMixin):
 
 
 class IssueCreate(MagazineStaffMixin, APIView):
-    def post(self, request: Request, library_id: int, magazine_id: int) -> Response:
+    def post(self, request: Request, magazine_id: int) -> Response:
         magazine = self.get_magazine()
         serializer = IssueWriteSerializer(data=request.data, context={"magazine": magazine})
         serializer.is_valid(raise_exception=True)
@@ -248,7 +248,7 @@ class IssueCreate(MagazineStaffMixin, APIView):
 
 
 class IssueDetail(MagazineStaffMixin, APIView):
-    def patch(self, request: Request, library_id: int, issue_id: int) -> Response:
+    def patch(self, request: Request, issue_id: int) -> Response:
         issue = self.get_issue()
         serializer = IssueWriteSerializer(
             issue, data=request.data, partial=True, context={"magazine": issue.magazine}
@@ -276,7 +276,7 @@ class IssueDetail(MagazineStaffMixin, APIView):
 class IssueCover(MagazineStaffMixin, APIView):
     parser_classes = [MultiPartParser]
 
-    def post(self, request: Request, library_id: int, issue_id: int) -> Response:
+    def post(self, request: Request, issue_id: int) -> Response:
         issue = self.get_issue()
         upload = request.FILES.get("cover")
         if upload is None:
@@ -299,7 +299,7 @@ class IssueCover(MagazineStaffMixin, APIView):
         )
         return Response({"cover_url": issue.cover.url})
 
-    def delete(self, request: Request, library_id: int, issue_id: int) -> Response:
+    def delete(self, request: Request, issue_id: int) -> Response:
         issue = self.get_issue()
         if issue.cover:
             issue.cover.delete(save=True)
@@ -314,11 +314,11 @@ class IssueCover(MagazineStaffMixin, APIView):
 
 
 class IssueCopyListCreate(MagazineStaffMixin, APIView):
-    def get(self, request: Request, library_id: int, issue_id: int) -> Response:
+    def get(self, request: Request, issue_id: int) -> Response:
         copies = self.get_issue().copies.order_by("registration_number")
         return Response(CopySerializer(copies, many=True).data)
 
-    def post(self, request: Request, library_id: int, issue_id: int) -> Response:
+    def post(self, request: Request, issue_id: int) -> Response:
         issue = self.get_issue()
         serializer = CopyCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
