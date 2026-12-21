@@ -1,9 +1,8 @@
 import type { Branding } from './branding'
 import { api, apiUpload } from './client'
 
-/** The member's digital card at one library. */
+/** The member's digital library card. */
 export interface MyCard {
-  library_id: number
   library_name: string
   /** The library's color and logo (palette null: the Hub's colors). */
   branding?: Branding
@@ -19,14 +18,15 @@ export interface MyCards {
   is_minor: boolean
   /** Changes when the photo changes (for fresh image URLs); null = no photo. */
   photo_version: number | null
-  cards: MyCard[]
+  /** Null until the membership starts (staff-only accounts, requests waiting for approval). */
+  card: MyCard | null
 }
 
 export const cardsApi = {
-  mine: () => api<MyCards>('/cards/'),
-  qrUrl: (libraryId: number, number: string) =>
-    `/api/cards/${libraryId}/qr.svg?n=${number.replace(' ', '')}`,
-  pdfUrl: (libraryId: number) => `/api/cards/${libraryId}/pdf/`,
+  mine: () => api<MyCards>('/card/'),
+  qrUrl: (number: string) =>
+    `/api/card/qr.svg?n=${number.replace(' ', '')}`,
+  pdfUrl: () => `/api/card/pdf/`,
   photoUrl: (version: number) => `/api/cards/photo/?v=${version}`,
   uploadPhoto: (file: File, consent: boolean) => {
     const form = new FormData()
@@ -36,20 +36,20 @@ export const cardsApi = {
   },
   removePhoto: () => api<void>('/cards/photo/', 'DELETE'),
   /** Staff: a member's photo, the card number and the card actions. */
-  memberPhotoUrl: (libraryId: number, userId: number) =>
-    `/api/libraries/${libraryId}/members/${userId}/photo/`,
-  removeMemberPhoto: (libraryId: number, userId: number) =>
-    api<void>(`/libraries/${libraryId}/members/${userId}/photo/`, 'DELETE'),
-  memberCard: (libraryId: number, userId: number) =>
+  memberPhotoUrl: (userId: number) =>
+    `/api/library/members/${userId}/photo/`,
+  removeMemberPhoto: (userId: number) =>
+    api<void>(`/library/members/${userId}/photo/`, 'DELETE'),
+  memberCard: (userId: number) =>
     api<{ full_name: string; has_photo: boolean; card: MyCard }>(
-      `/libraries/${libraryId}/members/${userId}/card/`,
+      `/library/members/${userId}/card/`,
     ),
-  memberQrUrl: (libraryId: number, userId: number, number: string) =>
-    `/api/libraries/${libraryId}/members/${userId}/card/qr.svg?n=${number.replace(' ', '')}`,
-  memberPdfUrl: (libraryId: number, userId: number) =>
-    `/api/libraries/${libraryId}/members/${userId}/card/pdf/`,
-  regenerate: (libraryId: number, userId: number) =>
-    api<{ number: string }>(`/libraries/${libraryId}/members/${userId}/card/regenerate/`, 'POST'),
+  memberQrUrl: (userId: number, number: string) =>
+    `/api/library/members/${userId}/card/qr.svg?n=${number.replace(' ', '')}`,
+  memberPdfUrl: (userId: number) =>
+    `/api/library/members/${userId}/card/pdf/`,
+  regenerate: (userId: number) =>
+    api<{ number: string }>(`/library/members/${userId}/card/regenerate/`, 'POST'),
 }
 
 /** "Maria da Silva" -> "MS" (first and last name): shown where there is no photo. */

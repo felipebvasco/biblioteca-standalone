@@ -7,7 +7,7 @@ import { MARIA, mockApi, renderWithProviders } from '../test/render'
 
 const WORKER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'worker', pending_requests: 0 }],
+  staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
 const COUNTS = { all: 2, active: 1, late: 1, fines: 1, blocked: 0, minor: 0, inactive: 1 }
 const ANA = {
@@ -46,10 +46,10 @@ describe('members page', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/members/': page([ANA, ELISA]),
-      'GET /api/libraries/2/members/?filter=inactive': page([ELISA]),
-      'GET /api/libraries/2/members/?filter=inactive&sort=-loans': page([ELISA]),
-      'GET /api/libraries/2/circulation/members/6/': {
+      'GET /api/library/members/': page([ANA, ELISA]),
+      'GET /api/library/members/?filter=inactive': page([ELISA]),
+      'GET /api/library/members/?filter=inactive&sort=-loans': page([ELISA]),
+      'GET /api/library/circulation/members/6/': {
         body: {
           member: {
             id: 6,
@@ -68,7 +68,7 @@ describe('members page', () => {
         },
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/members' })
+    renderWithProviders(<App />, { route: '/staff/members' })
     expect(await screen.findByText('Ana Lima')).toBeInTheDocument()
     expect(screen.getByText('Atrasado')).toBeInTheDocument()
     expect(screen.getByText(/Multa R\$\s4,50/)).toBeInTheDocument()

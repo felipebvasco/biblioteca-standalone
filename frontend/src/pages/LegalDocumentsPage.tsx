@@ -23,22 +23,22 @@ import { ApiError } from '../api/client'
 import {
   legalApi,
   type DocumentKind,
-  type PlatformDocument,
-  type PlatformDocumentInput,
+  type OwnerDocument,
+  type OwnerDocumentInput,
 } from '../api/legal'
 import { Markdown } from '../components/Markdown'
 import { useApiData } from '../hooks/useApiData'
 
-type FormValues = Omit<PlatformDocumentInput, 'kind'>
+type FormValues = Omit<OwnerDocumentInput, 'kind'>
 
-function latestOf(docs: PlatformDocument[], kind: DocumentKind) {
+function latestOf(docs: OwnerDocument[], kind: DocumentKind) {
   return docs.filter((d) => d.kind === kind).sort((a, b) => b.version - a.version)[0]
 }
 
-/** Platform admin: version history of the legal documents and publishing a new version. */
-export function PlatformLegalPage() {
+/** Owners: version history of the legal documents and publishing a new version. */
+export function LegalDocumentsPage() {
   const { t, i18n } = useTranslation()
-  const { data, error, reload } = useApiData(legalApi.platformList)
+  const { data, error, reload } = useApiData(legalApi.ownerList)
   const [kind, setKind] = useState<DocumentKind>('terms')
   const [editing, setEditing] = useState(false)
 
@@ -79,7 +79,7 @@ export function PlatformLegalPage() {
       const doc = await legalApi.publish({ kind, ...values })
       notifications.show({
         color: 'green',
-        message: t('platformLegal.published', { version: doc.version }),
+        message: t('legalAdmin.published', { version: doc.version }),
       })
       setEditing(false)
       reload()
@@ -101,13 +101,13 @@ export function PlatformLegalPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{t('platformLegal.title')}</Title>
+        <Title order={2}>{t('legalAdmin.title')}</Title>
         <Button onClick={openPublish} disabled={!data}>
-          {t('platformLegal.publish')}
+          {t('legalAdmin.publish')}
         </Button>
       </Group>
       <Text c="dimmed" size="sm">
-        {t('platformLegal.hint')}
+        {t('legalAdmin.hint')}
       </Text>
       <SegmentedControl
         value={kind}
@@ -127,10 +127,10 @@ export function PlatformLegalPage() {
         <Table striped>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>{t('platformLegal.version')}</Table.Th>
-              <Table.Th>{t('platformLegal.publishedAt')}</Table.Th>
-              <Table.Th>{t('platformLegal.publishedBy')}</Table.Th>
-              <Table.Th>{t('platformLegal.changes')}</Table.Th>
+              <Table.Th>{t('legalAdmin.version')}</Table.Th>
+              <Table.Th>{t('legalAdmin.publishedAt')}</Table.Th>
+              <Table.Th>{t('legalAdmin.publishedBy')}</Table.Th>
+              <Table.Th>{t('legalAdmin.changes')}</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -141,7 +141,7 @@ export function PlatformLegalPage() {
                     v{doc.version}
                     {doc.id === latest?.id && (
                       <Badge color="green" size="sm">
-                        {t('platformLegal.current')}
+                        {t('legalAdmin.current')}
                       </Badge>
                     )}
                   </Group>
@@ -153,7 +153,7 @@ export function PlatformLegalPage() {
                 <Table.Td>
                   <Markdown>
                     {(i18n.resolvedLanguage === 'en' ? doc.changes_en : doc.changes_pt) ||
-                      t('platformLegal.firstVersion')}
+                      t('legalAdmin.firstVersion')}
                   </Markdown>
                 </Table.Td>
               </Table.Tr>
@@ -165,7 +165,7 @@ export function PlatformLegalPage() {
       <Modal
         opened={editing}
         onClose={() => setEditing(false)}
-        title={t('platformLegal.publishTitle', {
+        title={t('legalAdmin.publishTitle', {
           title: t(kind === 'terms' ? 'legal.terms' : 'legal.privacy'),
           version: (latest?.version ?? 0) + 1,
         })}
@@ -173,26 +173,26 @@ export function PlatformLegalPage() {
       >
         <form onSubmit={form.onSubmit(handlePublish)} noValidate>
           <Stack>
-            <Alert color="yellow">{t('platformLegal.warning')}</Alert>
+            <Alert color="yellow">{t('legalAdmin.warning')}</Alert>
             <Grid>
               <Grid.Col span={{ base: 12, md: 6 }}>
                 <TextInput
-                  label={t('platformLegal.titlePt')}
+                  label={t('legalAdmin.titlePt')}
                   withAsterisk
                   {...form.getInputProps('title_pt')}
                 />
               </Grid.Col>
               <Grid.Col span={{ base: 12, md: 6 }}>
                 <TextInput
-                  label={t('platformLegal.titleEn')}
+                  label={t('legalAdmin.titleEn')}
                   withAsterisk
                   {...form.getInputProps('title_en')}
                 />
               </Grid.Col>
               <Grid.Col span={{ base: 12, md: 6 }}>
                 <Textarea
-                  label={t('platformLegal.changesPt')}
-                  description={t('platformLegal.changesHint')}
+                  label={t('legalAdmin.changesPt')}
+                  description={t('legalAdmin.changesHint')}
                   rows={3}
                   resize="vertical"
                   withAsterisk={Boolean(latest)}
@@ -201,8 +201,8 @@ export function PlatformLegalPage() {
               </Grid.Col>
               <Grid.Col span={{ base: 12, md: 6 }}>
                 <Textarea
-                  label={t('platformLegal.changesEn')}
-                  description={t('platformLegal.changesHint')}
+                  label={t('legalAdmin.changesEn')}
+                  description={t('legalAdmin.changesHint')}
                   rows={3}
                   resize="vertical"
                   withAsterisk={Boolean(latest)}
@@ -211,8 +211,8 @@ export function PlatformLegalPage() {
               </Grid.Col>
               <Grid.Col span={{ base: 12, md: 6 }}>
                 <Textarea
-                  label={t('platformLegal.contentPt')}
-                  description={t('platformLegal.markdownHint')}
+                  label={t('legalAdmin.contentPt')}
+                  description={t('legalAdmin.markdownHint')}
                   rows={14}
                   resize="vertical"
                   withAsterisk
@@ -221,8 +221,8 @@ export function PlatformLegalPage() {
               </Grid.Col>
               <Grid.Col span={{ base: 12, md: 6 }}>
                 <Textarea
-                  label={t('platformLegal.contentEn')}
-                  description={t('platformLegal.markdownHint')}
+                  label={t('legalAdmin.contentEn')}
+                  description={t('legalAdmin.markdownHint')}
                   rows={14}
                   resize="vertical"
                   withAsterisk
@@ -235,7 +235,7 @@ export function PlatformLegalPage() {
                 {t('common.cancel')}
               </Button>
               <Button type="submit" loading={form.submitting}>
-                {t('platformLegal.confirmPublish')}
+                {t('legalAdmin.confirmPublish')}
               </Button>
             </Group>
           </Stack>

@@ -30,7 +30,11 @@ describe('LoginPage', () => {
     await fillAndSubmit('11111111111', 'secret')
 
     expect(await screen.findByText('Informe um CPF válido')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(1) // only GET /me
+    // Only GET /me and the library's public page (name and look on the login screen).
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      '/api/auth/me/',
+      '/api/library/',
+    ])
   })
 
   it('logs in with digits only and the CSRF token, then opens the home page', async () => {

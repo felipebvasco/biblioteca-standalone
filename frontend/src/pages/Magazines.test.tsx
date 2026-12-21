@@ -7,7 +7,7 @@ import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render
 
 const WORKER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'worker', pending_requests: 0 }],
+  staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
 const LIBRARY = { id: 2, name: 'Biblioteca Central', is_staff: true }
 const GENRES = [{ id: 19, name: 'Ciência', is_standard: true }]
@@ -59,31 +59,31 @@ describe('magazines', () => {
     const user = userEvent.setup()
     mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/genres/': { body: GENRES },
-      'GET /api/libraries/2/books/': empty([]),
-      'GET /api/libraries/2/magazines/': empty([SUMMARY]),
+      'GET /api/library/genres/': { body: GENRES },
+      'GET /api/library/books/': empty([]),
+      'GET /api/library/magazines/': empty([SUMMARY]),
     })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog' })
+    renderWithProviders(<App />, { route: '/catalog' })
     expect(await screen.findByText('Esta biblioteca ainda não tem livros no acervo.')).toBeInTheDocument()
     expect(screen.queryByText('Superinteressante')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('radio', { name: 'Revistas' }))
     const card = await screen.findByRole('link', { name: /Superinteressante/ })
     expect(within(card).getByText('2 edições')).toBeInTheDocument()
-    expect(card).toHaveAttribute('href', '/libraries/2/magazines/4')
+    expect(card).toHaveAttribute('href', '/magazines/4')
     expect(screen.getByRole('link', { name: 'Cadastrar revista' })).toHaveAttribute(
       'href',
-      '/library/2/magazines/new',
+      '/staff/magazines/new',
     )
   })
 
   it('opens on the magazines side from the link back', async () => {
     mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/genres/': { body: GENRES },
-      'GET /api/libraries/2/magazines/': empty([SUMMARY]),
+      'GET /api/library/genres/': { body: GENRES },
+      'GET /api/library/magazines/': empty([SUMMARY]),
     })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog?type=magazines' })
+    renderWithProviders(<App />, { route: '/catalog?type=magazines' })
     expect(await screen.findByRole('link', { name: /Superinteressante/ })).toBeInTheDocument()
   })
 
@@ -91,13 +91,13 @@ describe('magazines', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/magazines/4/': { body: MAGAZINE },
-      'POST /api/libraries/2/magazines/4/issues/': {
+      'GET /api/library/magazines/4/': { body: MAGAZINE },
+      'POST /api/library/magazines/4/issues/': {
         status: 201,
         body: { ...ISSUE, id: 12, number: '483' },
       },
     })
-    renderWithProviders(<App />, { route: '/libraries/2/magazines/4' })
+    renderWithProviders(<App />, { route: '/magazines/4' })
     expect(await screen.findByRole('heading', { name: 'Superinteressante' })).toBeInTheDocument()
     expect(screen.getByText('Nº 482')).toBeInTheDocument()
     expect(screen.getByText('dezembro de 2026')).toBeInTheDocument()
@@ -110,7 +110,7 @@ describe('magazines', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cadastrar edição' }))
 
     expect(await screen.findByText('Edição cadastrada: Nº 483.')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/libraries/2/magazines/4/issues/')).toMatchObject({
+    expect(requestBody(fetchMock, 'POST /api/library/magazines/4/issues/')).toMatchObject({
       number: '483',
       month: null,
       copies: 1,
@@ -121,13 +121,13 @@ describe('magazines', () => {
   it('hides staff tools and availability from a minor below the rating', async () => {
     mockApi({
       'GET /api/auth/me/': {
-        body: { ...MARIA, is_minor: true, memberships: [{ library_id: 2, library_name: 'Central' }] },
+        body: { ...MARIA, is_minor: true, membership: { status: 'member' as const, rejection_reason: null } },
       },
-      'GET /api/libraries/2/magazines/4/': {
+      'GET /api/library/magazines/4/': {
         body: { ...MAGAZINE, age_rating: '16', age_restricted: true },
       },
     })
-    renderWithProviders(<App />, { route: '/libraries/2/magazines/4' })
+    renderWithProviders(<App />, { route: '/magazines/4' })
     expect(await screen.findByText(/não está disponível para a sua idade/)).toBeInTheDocument()
     expect(screen.queryByText('1 de 2 disponíveis')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Nova edição' })).not.toBeInTheDocument()

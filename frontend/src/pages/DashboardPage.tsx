@@ -19,12 +19,12 @@ import {
 } from '@mantine/core'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
+import { Link } from 'react-router'
 
 import { formatRegistration } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { type Dashboard, type PeriodChoice, type PeriodKey, reportsApi } from '../api/reports'
-import { useAuth } from '../auth/useAuth'
+import { useLibrary } from '../auth/useLibrary'
 import { DateField } from '../components/DateField'
 import { useApiData } from '../hooks/useApiData'
 import { fullDate, todayIso } from '../utils/dates'
@@ -95,9 +95,8 @@ function Stat({
 /** Owners' and managers' overview of the library, with PDF and Excel exports. */
 export function DashboardPage() {
   const { t, i18n } = useTranslation()
-  const { user } = useAuth()
-  const libraryId = Number(useParams().libraryId)
-  const libraryName = user?.staff_roles.find((s) => s.library_id === libraryId)?.library_name
+  const { library } = useLibrary()
+  const libraryName = library?.name
   const language = i18n.resolvedLanguage ?? 'pt-BR'
 
   const [preset, setPreset] = useState<PeriodKey>('30d')
@@ -109,10 +108,10 @@ export function DashboardPage() {
 
   // Each answer carries the period it belongs to, so the numbers (and the export links) are
   // never those of another period while a new one loads or after it failed.
-  const key = JSON.stringify([libraryId, choice])
+  const key = JSON.stringify([choice])
   const { data: result } = useApiData(
     () =>
-      reportsApi.dashboard(libraryId, choice).then(
+      reportsApi.dashboard(choice).then(
         (report) => ({ key, report, error: null }),
         (err: unknown) => ({ key, report: null, error: err }),
       ),
@@ -123,8 +122,8 @@ export function DashboardPage() {
   const error = fresh?.error ?? null
   // Not tied to the period: loaded once, so changing the period logs no extra data views.
   const { data: overdue, error: overdueError } = useApiData(
-    () => reportsApi.overdue(libraryId),
-    String(libraryId),
+    () => reportsApi.overdue(),
+    'library',
   )
 
   function pickPreset(value: string) {
@@ -173,7 +172,7 @@ export function DashboardPage() {
           <Group gap="xs">
             <Button
               component="a"
-              href={reportsApi.dashboardExportUrl(libraryId, choice, 'pdf')}
+              href={reportsApi.dashboardExportUrl(choice, 'pdf')}
               download
               variant="default"
             >
@@ -181,7 +180,7 @@ export function DashboardPage() {
             </Button>
             <Button
               component="a"
-              href={reportsApi.dashboardExportUrl(libraryId, choice, 'xlsx')}
+              href={reportsApi.dashboardExportUrl(choice, 'xlsx')}
               download
             >
               {t('dashboard.exportExcel')}
@@ -433,7 +432,7 @@ export function DashboardPage() {
           <Title order={3} size="h4">
             {t('dashboard.overdueTitle')}
           </Title>
-          <Anchor component={Link} to={`/library/${libraryId}/loans`} fw={700} fz="sm">
+          <Anchor component={Link} to={'/staff/loans'} fw={700} fz="sm">
             {t('dashboard.seeLoans')}
           </Anchor>
         </Group>

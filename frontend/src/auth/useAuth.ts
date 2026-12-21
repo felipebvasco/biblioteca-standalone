@@ -7,7 +7,7 @@ export interface AuthState {
   loading: boolean
   login: (cpf: string, password: string, rememberMe: boolean) => Promise<LoginResult>
   logout: () => Promise<void>
-  /** Reload the user (roles and memberships) after something changed them. */
+  /** Reload the user (staff role and membership) after something changed them. */
   refresh: () => Promise<void>
   /** Forget the user without calling the API (the server already ended the session). */
   forget: () => void

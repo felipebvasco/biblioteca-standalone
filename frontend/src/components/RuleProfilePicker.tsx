@@ -11,14 +11,12 @@ import { fullRule } from '../utils/loanRules'
  * `value` is the profile id as text, '' for the general rule.
  */
 export function RuleProfilePicker({
-  libraryId,
   value,
   savedValue,
   impact,
   kind,
   onChange,
 }: {
-  libraryId: number
   value: string
   /** The rule saved now, to warn only when the change makes the item reading-only. */
   savedValue: string
@@ -27,8 +25,8 @@ export function RuleProfilePicker({
   onChange: (value: string) => void
 }) {
   const { t } = useTranslation()
-  const { data: profiles } = useApiData(() => loansApi.profiles(libraryId), `profiles-${libraryId}`)
-  const { data: general } = useApiData(() => loansApi.settings(libraryId), `rules-${libraryId}`)
+  const { data: profiles } = useApiData(() => loansApi.profiles(), `profiles`)
+  const { data: general } = useApiData(() => loansApi.settings(), `rules`)
   if (!profiles || !general) return null
 
   const byId = (id: string) => profiles.find((p) => String(p.id) === id) ?? null

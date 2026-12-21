@@ -11,14 +11,6 @@ export interface Dpo {
   phone: string
 }
 
-/** A version of the library's policy, in the active language. */
-export interface LibraryPolicy {
-  version: number
-  published_at: string
-  content: string
-  changes: string
-}
-
 export interface MyDataRequest {
   id: number
   kind: string
@@ -34,12 +26,9 @@ export interface MyDataRequest {
 }
 
 export interface LibraryPrivacy {
-  library: { id: number; name: string; email: string }
+  library: { name: string; email: string }
   dpo: Dpo | null
-  policy: LibraryPolicy | null
-  accepted_at: string | null
-  is_member: boolean
-  /** Current and former members may make requests. */
+  /** Anyone logged in may make requests (the DPO is public). */
   can_request: boolean
   kinds: { value: string; label: string; description_required: boolean }[]
   requests: MyDataRequest[]
@@ -71,57 +60,38 @@ export interface StaffRequestPage extends Page<StaffDataRequest> {
   counts: Record<RequestFilter, number>
 }
 
-export interface PolicyAdmin {
-  version: number
-  published_at: string
-  published_by: string | null
-  content_pt: string
-  content_en: string
-  changes_pt: string
-  changes_en: string
-}
-
-export interface PolicyPanel {
-  current: PolicyAdmin | null
-  versions: { version: number; published_at: string }[]
+/** The DPO and how many members accepted the privacy policy in force. */
+export interface DpoPanel {
+  dpo: Dpo | null
+  policy_version: number | null
   /** Current members who accepted the version in force, out of `members`. */
   accepted_by: number
   members: number
+  /** Owners edit the DPO; managers only see it. */
+  can_edit: boolean
 }
 
-export type PolicyInput = Pick<
-  PolicyAdmin,
-  'content_pt' | 'content_en' | 'changes_pt' | 'changes_en'
->
-
-const base = (libraryId: number) => `/libraries/${libraryId}/privacy`
+const base = '/library/privacy'
 
 export const privacyApi = {
-  info: (libraryId: number) => api<LibraryPrivacy>(`${base(libraryId)}/`),
-  version: (libraryId: number, version: number) =>
-    api<LibraryPolicy>(`${base(libraryId)}/policy/${version}/`),
-  accept: (libraryId: number, version: number) =>
-    api<{ version: number }>(`${base(libraryId)}/accept/`, 'POST', { version }),
-  ask: (libraryId: number, data: { kind: string; description: string }) =>
-    api<MyDataRequest>(`${base(libraryId)}/requests/`, 'POST', data),
+  info: () => api<LibraryPrivacy>(`${base}/`),
+  ask: (data: { kind: string; description: string }) =>
+    api<MyDataRequest>(`${base}/requests/`, 'POST', data),
 
-  requests: (libraryId: number, status: RequestFilter, page = 1) =>
-    api<StaffRequestPage>(`${base(libraryId)}/manage/requests/?status=${status}&page=${page}`),
-  request: (libraryId: number, id: number) =>
-    api<StaffDataRequestDetail>(`${base(libraryId)}/manage/requests/${id}/`),
-  saveDraft: (libraryId: number, id: number, draft_answer: string) =>
-    api<StaffDataRequestDetail>(`${base(libraryId)}/manage/requests/${id}/`, 'PATCH', {
+  requests: (status: RequestFilter, page = 1) =>
+    api<StaffRequestPage>(`${base}/manage/requests/?status=${status}&page=${page}`),
+  request: (id: number) =>
+    api<StaffDataRequestDetail>(`${base}/manage/requests/${id}/`),
+  saveDraft: (id: number, draft_answer: string) =>
+    api<StaffDataRequestDetail>(`${base}/manage/requests/${id}/`, 'PATCH', {
       draft_answer,
     }),
-  changeStatus: (libraryId: number, id: number, status: RequestStatus, answer = '') =>
-    api<StaffDataRequestDetail>(`${base(libraryId)}/manage/requests/${id}/status/`, 'POST', {
+  changeStatus: (id: number, status: RequestStatus, answer = '') =>
+    api<StaffDataRequestDetail>(`${base}/manage/requests/${id}/status/`, 'POST', {
       status,
       answer,
     }),
-  policy: (libraryId: number) => api<PolicyPanel>(`${base(libraryId)}/manage/policy/`),
-  publish: (libraryId: number, data: PolicyInput) =>
-    api<PolicyAdmin>(`${base(libraryId)}/manage/policy/`, 'POST', data),
-  dpo: (libraryId: number) => api<{ dpo: Dpo | null }>(`${base(libraryId)}/manage/dpo/`),
-  saveDpo: (libraryId: number, data: Dpo) =>
-    api<Dpo>(`${base(libraryId)}/manage/dpo/`, 'PUT', data),
+  dpo: () => api<DpoPanel>(`${base}/manage/dpo/`),
+  saveDpo: (data: Dpo) =>
+    api<Dpo>(`${base}/manage/dpo/`, 'PUT', data),
 }

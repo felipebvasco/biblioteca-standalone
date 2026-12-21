@@ -14,10 +14,9 @@ import {
 import { useDebouncedValue } from '@mantine/hooks'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
 
 import { finesApi, type FineFilter } from '../api/fines'
-import { useAuth } from '../auth/useAuth'
+import { useLibrary } from '../auth/useLibrary'
 import { SearchIcon } from '../components/icons'
 import { StaffFineRow } from '../components/StaffFineRow'
 import { useApiData } from '../hooks/useApiData'
@@ -29,9 +28,8 @@ const PAGE_SIZE = 50
 /** The library's fines by situation (staff). The +4 / +8 weeks lists show who to contact. */
 export function LibraryFinesPage() {
   const { t, i18n } = useTranslation()
-  const { user } = useAuth()
-  const libraryId = Number(useParams().libraryId)
-  const libraryName = user?.staff_roles.find((s) => s.library_id === libraryId)?.library_name
+  const { library } = useLibrary()
+  const libraryName = library?.name
   const [status, setStatus] = useState<FineFilter>('open')
   const [search, setSearch] = useState('')
   const [q] = useDebouncedValue(search.trim(), 300)
@@ -39,8 +37,8 @@ export function LibraryFinesPage() {
   const language = i18n.resolvedLanguage ?? 'pt-BR'
 
   const { data, reload } = useApiData(
-    () => finesApi.library(libraryId, { status, q, page }),
-    JSON.stringify([libraryId, status, q, page]),
+    () => finesApi.library({ status, q, page }),
+    JSON.stringify([status, q, page]),
   )
   const counts = data?.counts
   const pages = data ? Math.max(1, Math.ceil(data.count / PAGE_SIZE)) : 1
@@ -110,7 +108,6 @@ export function LibraryFinesPage() {
           {data.results.map((fine) => (
             <StaffFineRow
               key={fine.id}
-              libraryId={libraryId}
               fine={fine}
               showMember
               onDone={reload}

@@ -6,7 +6,7 @@ import App from '../App'
 import { MARIA, NOT_LOGGED_IN, mockApi, renderWithProviders, requestBody } from '../test/render'
 import { DELETION_DATE_KEY } from '../utils/deletion'
 
-const MEMBER = { ...MARIA, memberships: [{ library_id: 2, library_name: 'Central' }] }
+const MEMBER = { ...MARIA, membership: { status: 'member' as const, rejection_reason: null } }
 const NO_BLOCKERS = { body: { blockers: [], grace_days: 30 } }
 
 describe('my profile', () => {

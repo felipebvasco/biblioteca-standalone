@@ -1,27 +1,26 @@
-import type { Branding } from './branding'
 import { api } from './client'
 import type { PendingDocument } from './legal'
 
 export type StaffRole = 'owner' | 'manager' | 'worker'
 
+/** The person's staff role in the library, with the counts shown as menu badges. */
 export interface StaffRoleEntry {
-  library_id: number
-  library_name: string
-  /** The library's look (name to show, colors, logo). */
-  branding?: Branding
   role: StaffRole
-  /** Membership requests of members aged 15-17 waiting for this library's approval. */
+  /** Membership requests of members aged 15-17 waiting for approval. */
   pending_requests: number
   /** Open LGPD data requests (owners and managers; 0 for workers). */
   open_privacy_requests: number
 }
 
-export interface MembershipEntry {
-  library_id: number
-  library_name: string
-  branding?: Branding
-  /** A new version of the library's own privacy policy waits for acceptance. */
-  policy_pending: boolean
+/**
+ * The person's standing as a member: member; pending or rejected (ages 15-17, waiting for
+ * staff approval); none (staff-only accounts); anonymous (not logged in, library page only).
+ */
+export type MembershipStatus = 'member' | 'pending' | 'rejected' | 'none' | 'anonymous'
+
+export interface Membership {
+  status: MembershipStatus
+  rejection_reason: string | null
 }
 
 export interface User {
@@ -39,9 +38,8 @@ export interface User {
   neighborhood: string
   city: string
   state: string
-  is_platform_admin: boolean
-  staff_roles: StaffRoleEntry[]
-  memberships: MembershipEntry[]
+  staff_role: StaffRoleEntry | null
+  membership: Membership
   profile_complete: boolean
   pending_documents: PendingDocument[]
   is_minor: boolean
@@ -69,7 +67,7 @@ export interface ContactData {
   state: string
 }
 
-export type DeletionBlockerCode = 'open_loan' | 'unpaid_fine' | 'staff_role' | 'platform_admin'
+export type DeletionBlockerCode = 'open_loan' | 'unpaid_fine' | 'staff_role'
 
 export interface DeletionBlocker {
   code: DeletionBlockerCode

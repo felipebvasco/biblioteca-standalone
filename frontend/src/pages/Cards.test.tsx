@@ -7,17 +7,13 @@ import { MARIA, mockApi, renderWithProviders } from '../test/render'
 
 const MEMBER = {
   ...MARIA,
-  memberships: [
-    { library_id: 2, library_name: 'Central' },
-    { library_id: 3, library_name: 'Bairro' },
-  ],
+  membership: { status: 'member' as const, rejection_reason: null },
 }
 const WORKER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'worker', pending_requests: 0 }],
+  staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
 const CARD = {
-  library_id: 2,
   library_name: 'Central',
   number: '2291 4060',
   member_since: '2025-03-11',
@@ -26,27 +22,17 @@ const CARD = {
 }
 
 describe('library cards', () => {
-  it('a member sees a card per library, downloads it and adds a photo with consent', async () => {
+  it('a member sees their card, downloads it and adds a photo with consent', async () => {
     const user = userEvent.setup()
     let photoVersion: number | null = null
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: MEMBER },
-      'GET /api/cards/': () => ({
+      'GET /api/card/': () => ({
         body: {
           full_name: 'Maria da Silva',
           is_minor: false,
           photo_version: photoVersion,
-          cards: [
-            CARD,
-            {
-              ...CARD,
-              library_id: 3,
-              library_name: 'Bairro',
-              number: '6307 2148',
-              blocked: true,
-              block_ends_on: '2026-12-20',
-            },
-          ],
+          card: CARD,
         },
       }),
       'POST /api/cards/photo/': () => {
@@ -63,17 +49,13 @@ describe('library cards', () => {
     expect(within(card).queryByText(/529/)).not.toBeInTheDocument()
     expect(within(card).getByRole('img', { name: 'QR code da carteirinha 2291 4060' })).toHaveAttribute(
       'src',
-      '/api/cards/2/qr.svg?n=22914060',
+      '/api/card/qr.svg?n=22914060',
     )
     expect(screen.getByRole('link', { name: 'Baixar PDF' })).toHaveAttribute(
       'href',
-      '/api/cards/2/pdf/',
+      '/api/card/pdf/',
     )
 
-    await user.click(screen.getByRole('radio', { name: 'Bairro' }))
-    const other = await screen.findByRole('region', { name: 'Carteirinha de Bairro' })
-    expect(within(other).getByText('Bloqueado')).toBeInTheDocument()
-    expect(within(other).getByText(/Bloqueado até 20\/12\/2026/)).toBeInTheDocument()
 
     const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
     await user.upload(input, new File(['x'], 'eu.png', { type: 'image/png' }))
@@ -93,16 +75,45 @@ describe('library cards', () => {
     ).toHaveAttribute('src', '/api/cards/photo/?v=1')
   })
 
+  it('a blocked member sees until when; someone without a membership has no card', async () => {
+    mockApi({
+      'GET /api/auth/me/': { body: MEMBER },
+      'GET /api/card/': {
+        body: {
+          full_name: 'Maria da Silva',
+          is_minor: false,
+          photo_version: null,
+          card: { ...CARD, blocked: true, block_ends_on: '2026-12-20' },
+        },
+      },
+    })
+    renderWithProviders(<App />, { route: '/card' })
+    const card = await screen.findByRole('region', { name: 'Carteirinha de Central' })
+    expect(within(card).getByText('Bloqueado')).toBeInTheDocument()
+    expect(within(card).getByText(/Bloqueado até 20\/12\/2026/)).toBeInTheDocument()
+  })
+
+  it('shows that there is no card yet when the membership has not started', async () => {
+    mockApi({
+      'GET /api/auth/me/': { body: MEMBER },
+      'GET /api/card/': {
+        body: { full_name: 'Maria da Silva', is_minor: true, photo_version: null, card: null },
+      },
+    })
+    renderWithProviders(<App />, { route: '/card' })
+    expect(await screen.findByText('Você ainda não é membro da biblioteca.')).toBeInTheDocument()
+  })
+
   it('a card number at the Balcão opens the member, and staff can issue a new number', async () => {
     const user = userEvent.setup()
     let number = '2291 4060'
     mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/circulation/': { body: { pickups: [], overdue: [] } },
-      'GET /api/libraries/2/circulation/members/?q=22914060': {
+      'GET /api/library/circulation/': { body: { pickups: [], overdue: [] } },
+      'GET /api/library/circulation/members/?q=22914060': {
         body: [{ id: 5, full_name: 'Carla Teste', cpf: '01311054693', card_match: true }],
       },
-      'GET /api/libraries/2/circulation/members/5/': () => ({
+      'GET /api/library/circulation/members/5/': () => ({
         body: {
           member: {
             id: 5,
@@ -120,15 +131,15 @@ describe('library cards', () => {
           past_blocks: [],
         },
       }),
-      'GET /api/libraries/2/members/5/card/': () => ({
+      'GET /api/library/members/5/card/': () => ({
         body: { full_name: 'Carla Teste', has_photo: false, card: { ...CARD, number } },
       }),
-      'POST /api/libraries/2/members/5/card/regenerate/': () => {
+      'POST /api/library/members/5/card/regenerate/': () => {
         number = '6307 2148'
         return { status: 201, body: { number } }
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/circulation' })
+    renderWithProviders(<App />, { route: '/staff/circulation' })
     const search = await screen.findByRole('textbox', { name: 'Buscar membro' })
     await user.type(search, '22914060')
 
@@ -142,11 +153,11 @@ describe('library cards', () => {
     expect(within(shown).getByText('CT')).toBeInTheDocument()
     expect(within(shown).getByRole('img', { name: /QR code/ })).toHaveAttribute(
       'src',
-      '/api/libraries/2/members/5/card/qr.svg?n=22914060',
+      '/api/library/members/5/card/qr.svg?n=22914060',
     )
     expect(within(view).getByRole('link', { name: 'Baixar PDF para imprimir' })).toHaveAttribute(
       'href',
-      '/api/libraries/2/members/5/card/pdf/',
+      '/api/library/members/5/card/pdf/',
     )
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

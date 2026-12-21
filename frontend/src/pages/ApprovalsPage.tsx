@@ -16,7 +16,6 @@ import {
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { librariesApi, type MembershipRequest } from '../api/libraries'
@@ -39,8 +38,7 @@ function Field({ label, value }: { label: string; value: string }) {
 export function ApprovalsPage() {
   const { t, i18n } = useTranslation()
   const { refresh } = useAuth()
-  const libraryId = Number(useParams().libraryId)
-  const { data, error, reload } = useApiData(() => librariesApi.requests(libraryId), String(libraryId))
+  const { data, error, reload } = useApiData(() => librariesApi.requests())
   const [approving, setApproving] = useState<MembershipRequest | null>(null)
   const [rejecting, setRejecting] = useState<MembershipRequest | null>(null)
   const [authorized, setAuthorized] = useState(false)
@@ -159,7 +157,7 @@ export function ApprovalsPage() {
               onClick={() =>
                 approving &&
                 void decide(
-                  () => librariesApi.approveRequest(libraryId, approving.id),
+                  () => librariesApi.approveRequest(approving.id),
                   t('approvals.approved', { name: approving.member.full_name }),
                 )
               }
@@ -192,7 +190,7 @@ export function ApprovalsPage() {
               onClick={() =>
                 rejecting &&
                 void decide(
-                  () => librariesApi.rejectRequest(libraryId, rejecting.id, reason.trim()),
+                  () => librariesApi.rejectRequest(rejecting.id, reason.trim()),
                   t('approvals.rejected', { name: rejecting.member.full_name }),
                 )
               }

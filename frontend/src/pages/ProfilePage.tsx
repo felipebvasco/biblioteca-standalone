@@ -346,8 +346,6 @@ function blockerText(blocker: DeletionBlocker, t: ReturnType<typeof useTranslati
         ...values,
         role: t(`roles.${blocker.role ?? 'worker'}`),
       })
-    case 'platform_admin':
-      return t('profile.blockers.platformAdmin')
   }
 }
 

@@ -1,65 +1,41 @@
 import type { StaffRole, User } from '../api/auth'
-import type { Branding } from '../api/branding'
 
 /**
- * A "context" is one way of using the system: as platform admin, as staff of a library,
- * as a member of a library, or as a visitor with no library selected.
- * The header switcher picks the active one; menus and pages follow it.
+ * A "view" is one way of using the system. Staff who are also members switch between the
+ * staff view and their member area in the header; everyone else has a single view.
+ * - staff: the person's staff role in the library
+ * - member: an active member
+ * - account: logged in without a membership (staff-only accounts are always "staff"; this is
+ *   for people aged 15-17 waiting for approval, or refused)
  */
 export type AppContext =
-  | { kind: 'platform'; id: 'platform' }
   | {
       kind: 'staff'
-      id: string
-      libraryId: number
-      libraryName: string
-      branding: Branding | null
+      id: 'staff'
       role: StaffRole
       pendingRequests: number
       openPrivacyRequests: number
     }
-  | {
-      kind: 'member'
-      id: string
-      libraryId: number
-      libraryName: string
-      branding: Branding | null
-      policyPending: boolean
-    }
-  | { kind: 'visitor'; id: 'visitor' }
+  | { kind: 'member'; id: 'member' }
+  | { kind: 'account'; id: 'account' }
 
 export function buildContexts(user: User): AppContext[] {
   const contexts: AppContext[] = []
-  if (user.is_platform_admin) contexts.push({ kind: 'platform', id: 'platform' })
-  for (const s of user.staff_roles) {
+  if (user.staff_role) {
     contexts.push({
       kind: 'staff',
-      id: `staff:${s.library_id}`,
-      libraryId: s.library_id,
-      // The display name the library chose, else its registered name.
-      libraryName: s.branding?.name ?? s.library_name,
-      branding: s.branding ?? null,
-      role: s.role,
-      pendingRequests: s.pending_requests,
-      openPrivacyRequests: s.open_privacy_requests ?? 0,
+      id: 'staff',
+      role: user.staff_role.role,
+      pendingRequests: user.staff_role.pending_requests,
+      openPrivacyRequests: user.staff_role.open_privacy_requests,
     })
   }
-  for (const m of user.memberships) {
-    contexts.push({
-      kind: 'member',
-      id: `member:${m.library_id}`,
-      libraryId: m.library_id,
-      libraryName: m.branding?.name ?? m.library_name,
-      branding: m.branding ?? null,
-      policyPending: m.policy_pending ?? false,
-    })
-  }
-  // Without memberships, the visitor context lets people browse and join libraries.
-  if (user.memberships.length === 0) contexts.push({ kind: 'visitor', id: 'visitor' })
+  if (user.membership.status === 'member') contexts.push({ kind: 'member', id: 'member' })
+  if (contexts.length === 0) contexts.push({ kind: 'account', id: 'account' })
   return contexts
 }
 
-/** The saved choice if it still exists, otherwise the first context (staff before member). */
+/** The saved choice if it still exists, otherwise the first view (staff before member). */
 export function pickContext(contexts: AppContext[], savedId: string | null): AppContext {
   return contexts.find((c) => c.id === savedId) ?? contexts[0]
 }

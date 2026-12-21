@@ -6,7 +6,7 @@ import App from '../App'
 import i18n from '../i18n'
 import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render'
 
-const MEMBER = { ...MARIA, memberships: [{ library_id: 2, library_name: 'Central' }] }
+const MEMBER = { ...MARIA, membership: { status: 'member' as const, rejection_reason: null } }
 
 describe('preferences', () => {
   it('turns reminders off and changes the email language', async () => {

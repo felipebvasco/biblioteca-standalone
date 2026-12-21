@@ -10,11 +10,9 @@ import { LibraryCardView } from './LibraryCardView'
 
 /** The member's photo (or initials) at the desk, so staff can check who they are. */
 export function MemberAvatar({
-  libraryId,
   member,
   size = 56,
 }: {
-  libraryId: number
   member: { id: number; full_name: string; has_photo: boolean }
   size?: number
 }) {
@@ -22,7 +20,7 @@ export function MemberAvatar({
   if (member.has_photo) {
     return (
       <img
-        src={cardsApi.memberPhotoUrl(libraryId, member.id)}
+        src={cardsApi.memberPhotoUrl(member.id)}
         alt={t('card.photoAlt', { name: member.full_name })}
         width={size}
         height={size}
@@ -54,12 +52,10 @@ type Confirm = 'regenerate' | 'photo' | null
 
 /** In the Balcão member panel: a new card number (old one stops) and removing the photo. */
 export function MemberCardSection({
-  libraryId,
   member,
   number,
   onChange,
 }: {
-  libraryId: number
   member: { id: number; full_name: string; has_photo: boolean }
   number: string
   onChange: () => void
@@ -73,13 +69,13 @@ export function MemberCardSection({
     setBusy(true)
     try {
       if (confirm === 'regenerate') {
-        const card = await cardsApi.regenerate(libraryId, member.id)
+        const card = await cardsApi.regenerate(member.id)
         notifications.show({
           color: 'green',
           message: t('card.regenerated', { number: card.number }),
         })
       } else {
-        await cardsApi.removeMemberPhoto(libraryId, member.id)
+        await cardsApi.removeMemberPhoto(member.id)
         notifications.show({ color: 'green', message: t('card.photoRemovedStaff') })
       }
       setConfirm(null)
@@ -119,7 +115,7 @@ export function MemberCardSection({
         size="auto"
         centered
       >
-        {viewing && <StaffCardView libraryId={libraryId} userId={member.id} />}
+        {viewing && <StaffCardView userId={member.id} />}
       </Modal>
       <Modal
         opened={confirm !== null}
@@ -148,9 +144,9 @@ export function MemberCardSection({
 }
 
 /** "Ver carteirinha": the member's card at this library, exactly as they see it. */
-function StaffCardView({ libraryId, userId }: { libraryId: number; userId: number }) {
+function StaffCardView({ userId }: { userId: number }) {
   const { t } = useTranslation()
-  const { data, error } = useApiData(() => cardsApi.memberCard(libraryId, userId))
+  const { data, error } = useApiData(() => cardsApi.memberCard(userId))
   if (error) return <Text c="red">{t('errors.unexpected')}</Text>
   if (data === null) return <Loader size="sm" />
   return (
@@ -158,11 +154,11 @@ function StaffCardView({ libraryId, userId }: { libraryId: number; userId: numbe
       <LibraryCardView
         card={data.card}
         fullName={data.full_name}
-        photoUrl={data.has_photo ? cardsApi.memberPhotoUrl(libraryId, userId) : null}
-        qrUrl={cardsApi.memberQrUrl(libraryId, userId, data.card.number)}
+        photoUrl={data.has_photo ? cardsApi.memberPhotoUrl(userId) : null}
+        qrUrl={cardsApi.memberQrUrl(userId, data.card.number)}
       />
       <Group>
-        <Button component="a" href={cardsApi.memberPdfUrl(libraryId, userId)} download>
+        <Button component="a" href={cardsApi.memberPdfUrl(userId)} download>
           {t('card.printPdf')}
         </Button>
       </Group>

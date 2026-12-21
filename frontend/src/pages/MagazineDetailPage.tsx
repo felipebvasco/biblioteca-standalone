@@ -55,13 +55,12 @@ export function MagazineDetailPage() {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const params = useParams()
-  const libraryId = Number(params.libraryId)
   const magazineId = Number(params.magazineId)
   const { data: magazine, error, reload } = useApiData(
-    () => magazinesApi.get(libraryId, magazineId),
-    `${libraryId}/${magazineId}`,
+    () => magazinesApi.get(magazineId),
+    `${magazineId}`,
   )
-  const isStaff = user?.staff_roles.some((s) => s.library_id === libraryId) ?? false
+  const isStaff = Boolean(user?.staff_role)
   const [issueModal, setIssueModal] = useState<Issue | 'new' | null>(null)
 
   if (error) return <Alert color="red">{t('magazines.notFound')}</Alert>
@@ -83,7 +82,7 @@ export function MagazineDetailPage() {
 
   return (
     <Stack py="md">
-      <Anchor component={Link} to={`/libraries/${libraryId}/catalog?type=magazines`} size="sm">
+      <Anchor component={Link} to={'/catalog?type=magazines'} size="sm">
         <Group gap={4}>
           <ArrowLeftIcon size={16} />
           {t('magazines.back')}
@@ -139,7 +138,7 @@ export function MagazineDetailPage() {
               <Text style={{ whiteSpace: 'pre-line' }}>{magazine.description}</Text>
             )}
             {isStaff && (
-              <StaffMagazineActions magazine={magazine} libraryId={libraryId} onChange={reload} />
+              <StaffMagazineActions magazine={magazine} onChange={reload} />
             )}
           </Stack>
         </Grid.Col>
@@ -162,7 +161,6 @@ export function MagazineDetailPage() {
             <IssueCard
               key={issue.id}
               issue={issue}
-              libraryId={libraryId}
               isStaff={isStaff}
               restricted={magazine.age_restricted}
               magazineActive={magazine.is_active}
@@ -177,7 +175,6 @@ export function MagazineDetailPage() {
 
       {issueModal !== null && (
         <IssueModal
-          libraryId={libraryId}
           magazineId={magazine.id}
           issue={issueModal === 'new' ? null : issueModal}
           onClose={() => setIssueModal(null)}
@@ -193,11 +190,9 @@ export function MagazineDetailPage() {
 
 function StaffMagazineActions({
   magazine,
-  libraryId,
   onChange,
 }: {
   magazine: Magazine
-  libraryId: number
   onChange: () => void
 }) {
   const { t } = useTranslation()
@@ -207,7 +202,7 @@ function StaffMagazineActions({
   async function toggleActive() {
     setBusy(true)
     try {
-      await magazinesApi.update(libraryId, magazine.id, { is_active: !magazine.is_active })
+      await magazinesApi.update(magazine.id, { is_active: !magazine.is_active })
       notifications.show({
         color: 'green',
         message: t(magazine.is_active ? 'magazines.deactivated' : 'magazines.reactivated'),
@@ -223,7 +218,7 @@ function StaffMagazineActions({
 
   return (
     <Group mt="sm">
-      <Button component={Link} to={`/library/${libraryId}/magazines/${magazine.id}/edit`}>
+      <Button component={Link} to={`/staff/magazines/${magazine.id}/edit`}>
         {t('catalog.edit')}
       </Button>
       {magazine.is_active ? (
@@ -258,7 +253,6 @@ function StaffMagazineActions({
 
 function IssueCard({
   issue,
-  libraryId,
   isStaff,
   restricted,
   magazineActive,
@@ -268,7 +262,6 @@ function IssueCard({
   onChange,
 }: {
   issue: Issue
-  libraryId: number
   isStaff: boolean
   restricted: boolean
   magazineActive: boolean
@@ -284,7 +277,7 @@ function IssueCard({
   async function toggleActive() {
     setBusy(true)
     try {
-      await magazinesApi.updateIssue(libraryId, issue.id, { is_active: !issue.is_active })
+      await magazinesApi.updateIssue(issue.id, { is_active: !issue.is_active })
       onChange()
     } catch (err) {
       notifications.show({ color: 'red', message: errorMessage(err, t('errors.unexpected')) })
@@ -323,10 +316,9 @@ function IssueCard({
             </Text>
           )}
           <BorrowPanel
-            libraryId={libraryId}
-            request={() => loansApi.requestIssue(libraryId, issue.id)}
+            request={() => loansApi.requestIssue(issue.id)}
             myLoan={issue.my_loan}
-            reserve={() => loansApi.reserveIssue(libraryId, issue.id)}
+            reserve={() => loansApi.reserveIssue(issue.id)}
             myReservation={issue.my_reservation}
             available={issue.copies_available}
             restricted={restricted}
@@ -337,7 +329,6 @@ function IssueCard({
           />
           {isStaff && (
             <QueueButton
-              libraryId={libraryId}
               kind="issue"
               itemId={issue.id}
               length={issue.queue_length ?? 0}
@@ -368,8 +359,8 @@ function IssueCard({
               <Stack gap="xs">
                 <CoverActions
                   hasCover={Boolean(issue.cover_url)}
-                  upload={(file) => magazinesApi.uploadIssueCover(libraryId, issue.id, file)}
-                  remove={() => magazinesApi.removeIssueCover(libraryId, issue.id)}
+                  upload={(file) => magazinesApi.uploadIssueCover(issue.id, file)}
+                  remove={() => magazinesApi.removeIssueCover(issue.id)}
                   onChange={onChange}
                 />
                 <Button variant="default" size="xs" onClick={onEdit}>
@@ -390,9 +381,8 @@ function IssueCard({
               {open && (
                 <CopiesSection
                   cacheKey={`issue-${issue.id}`}
-                  load={() => magazinesApi.issueCopies(libraryId, issue.id)}
-                  add={(data) => magazinesApi.addIssueCopies(libraryId, issue.id, data)}
-                  libraryId={libraryId}
+                  load={() => magazinesApi.issueCopies(issue.id)}
+                  add={(data) => magazinesApi.addIssueCopies(issue.id, data)}
                   onChange={onChange}
                 />
               )}
@@ -416,13 +406,11 @@ interface IssueValues {
 }
 
 function IssueModal({
-  libraryId,
   magazineId,
   issue,
   onClose,
   onSaved,
 }: {
-  libraryId: number
   magazineId: number
   issue: Issue | null
   onClose: () => void
@@ -462,9 +450,9 @@ function IssueModal({
     }
     try {
       if (issue) {
-        await magazinesApi.updateIssue(libraryId, issue.id, data)
+        await magazinesApi.updateIssue(issue.id, data)
       } else {
-        await magazinesApi.createIssue(libraryId, magazineId, {
+        await magazinesApi.createIssue(magazineId, {
           ...data,
           copies: Number(values.copies) || 0,
           acquisition: values.acquisition,

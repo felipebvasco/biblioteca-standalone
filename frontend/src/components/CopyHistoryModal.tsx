@@ -9,18 +9,16 @@ const COLORS: Record<string, string> = { good: 'green', damaged: 'red', repair: 
 
 /** Every condition the copy was found in: registration, each pickup and return, staff edits. */
 export function CopyHistoryModal({
-  libraryId,
   copy,
   onClose,
 }: {
-  libraryId: number
   copy: Copy
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
   const { data: entries } = useApiData(
-    () => loansApi.copyHistory(libraryId, copy.id),
-    `${libraryId}/${copy.id}`,
+    () => loansApi.copyHistory(copy.id),
+    `${copy.id}`,
   )
   const language = i18n.resolvedLanguage ?? 'pt-BR'
 

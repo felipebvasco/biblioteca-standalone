@@ -64,25 +64,24 @@ function initialValues(magazine: Magazine | null): FormValues {
 /** Register a magazine title or edit one. Issues are added on the magazine's page. */
 export function MagazineFormPage() {
   const params = useParams()
-  const libraryId = Number(params.libraryId)
   const magazineId = params.magazineId ? Number(params.magazineId) : null
   const { data: magazine } = useApiData(
-    () => (magazineId ? magazinesApi.get(libraryId, magazineId) : Promise.resolve(null)),
-    `${libraryId}/${magazineId}`,
+    () => (magazineId ? magazinesApi.get(magazineId) : Promise.resolve(null)),
+    `${magazineId}`,
   )
   if (magazineId && !magazine) return <Loader />
-  return <MagazineForm key={magazineId ?? 'new'} libraryId={libraryId} magazine={magazine} />
+  return <MagazineForm key={magazineId ?? 'new'} magazine={magazine} />
 }
 
-function MagazineForm({ libraryId, magazine }: { libraryId: number; magazine: Magazine | null }) {
+function MagazineForm({ magazine }: { magazine: Magazine | null }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const role = user?.staff_roles.find((s) => s.library_id === libraryId)?.role
+  const role = user?.staff_role?.role
   const canAddGenres = role === 'owner' || role === 'manager'
   const { data: genres, reload: reloadGenres } = useApiData(
-    () => catalogApi.genres(libraryId),
-    String(libraryId),
+    () => catalogApi.genres(),
+    'library',
   )
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -114,13 +113,13 @@ function MagazineForm({ libraryId, magazine }: { libraryId: number; magazine: Ma
     }
     try {
       const saved = magazine
-        ? await magazinesApi.update(libraryId, magazine.id, data)
-        : await magazinesApi.create(libraryId, data)
+        ? await magazinesApi.update(magazine.id, data)
+        : await magazinesApi.create(data)
       notifications.show({
         color: 'green',
         message: t(magazine ? 'catalog.saved' : 'magazines.created', { title: saved.title }),
       })
-      void navigate(`/libraries/${libraryId}/magazines/${saved.id}`)
+      void navigate(`/magazines/${saved.id}`)
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) {
         form.setErrors(err.fieldErrors)
@@ -133,8 +132,8 @@ function MagazineForm({ libraryId, magazine }: { libraryId: number; magazine: Ma
   }
 
   const backTo = magazine
-    ? `/libraries/${libraryId}/magazines/${magazine.id}`
-    : `/libraries/${libraryId}/catalog?type=magazines`
+    ? `/magazines/${magazine.id}`
+    : '/catalog?type=magazines'
 
   return (
     <Stack py="md">
@@ -237,7 +236,6 @@ function MagazineForm({ libraryId, magazine }: { libraryId: number; magazine: Ma
 
           <Card>
             <RuleProfilePicker
-              libraryId={libraryId}
               kind="magazine"
               value={form.values.rule_profile}
               savedValue={magazine?.rule_profile == null ? '' : String(magazine.rule_profile)}
@@ -260,7 +258,6 @@ function MagazineForm({ libraryId, magazine }: { libraryId: number; magazine: Ma
 
       <NewGenreModal
         opened={genreModal}
-        libraryId={libraryId}
         onClose={() => setGenreModal(false)}
         onCreated={(id) => {
           reloadGenres()

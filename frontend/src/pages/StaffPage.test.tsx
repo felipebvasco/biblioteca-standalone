@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import App from '../App'
 import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render'
 
-const OWNER = { ...MARIA, staff_roles: [{ library_id: 1, library_name: 'Central', role: 'owner' }] }
+const OWNER = { ...MARIA, staff_role: { role: 'owner' as const, pending_requests: 0, open_privacy_requests: 0 } }
 const ME_AS_STAFF = {
   id: 10,
   user: { full_name: 'Maria da Silva', cpf: '52998224725', email: 'maria@example.com' },
@@ -19,7 +19,7 @@ describe('StaffPage', () => {
   it('lists staff with formatted CPF and status', async () => {
     mockApi({
       'GET /api/auth/me/': { body: OWNER },
-      'GET /api/libraries/1/staff/': {
+      'GET /api/library/staff/': {
         body: [
           ME_AS_STAFF,
           {
@@ -32,7 +32,7 @@ describe('StaffPage', () => {
         ],
       },
     })
-    renderWithProviders(<App />, { route: '/library/1/staff' })
+    renderWithProviders(<App />, { route: '/staff/team' })
 
     const row = (await screen.findByText('João Souza')).closest('tr')!
     expect(within(row).getByText('111.444.777-35')).toBeInTheDocument()
@@ -43,8 +43,8 @@ describe('StaffPage', () => {
     let attempts = 0
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: OWNER },
-      'GET /api/libraries/1/staff/': { body: [ME_AS_STAFF] },
-      'POST /api/libraries/1/staff/': () => {
+      'GET /api/library/staff/': { body: [ME_AS_STAFF] },
+      'POST /api/library/staff/': () => {
         attempts += 1
         return attempts === 1
           ? {
@@ -57,7 +57,7 @@ describe('StaffPage', () => {
           : { status: 201, body: { ...ME_AS_STAFF, id: 12 } }
       },
     })
-    renderWithProviders(<App />, { route: '/library/1/staff' })
+    renderWithProviders(<App />, { route: '/staff/team' })
 
     await userEvent.click(await screen.findByRole('button', { name: 'Adicionar pessoa' }))
     const dialog = await screen.findByRole('dialog')
@@ -70,7 +70,7 @@ describe('StaffPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Adicionar pessoa' }))
 
     expect(await screen.findByText('Pessoa adicionada à equipe.')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/libraries/1/staff/')).toMatchObject({
+    expect(requestBody(fetchMock, 'POST /api/library/staff/')).toMatchObject({
       cpf: '11144477735',
       role: 'worker',
     })
@@ -79,8 +79,8 @@ describe('StaffPage', () => {
   it('shows the last-owner rule from the API', { timeout: 30_000 }, async () => {
     mockApi({
       'GET /api/auth/me/': { body: OWNER },
-      'GET /api/libraries/1/staff/': { body: [ME_AS_STAFF] },
-      'PATCH /api/libraries/1/staff/10/': {
+      'GET /api/library/staff/': { body: [ME_AS_STAFF] },
+      'PATCH /api/library/staff/10/': {
         status: 400,
         body: {
           code: 'last_owner',
@@ -89,7 +89,7 @@ describe('StaffPage', () => {
       },
     })
     const user = userEvent.setup()
-    renderWithProviders(<App />, { route: '/library/1/staff' })
+    renderWithProviders(<App />, { route: '/staff/team' })
 
     // Generous waits: under a full parallel run the menu can take over 3 s to open.
     const slow = { timeout: 10_000 }

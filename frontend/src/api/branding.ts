@@ -30,14 +30,14 @@ export interface BrandingInput {
 }
 
 export const brandingApi = {
-  get: (libraryId: number) => api<BrandingAdmin>(`/libraries/${libraryId}/branding/`),
-  save: (libraryId: number, body: BrandingInput) =>
-    api<BrandingAdmin>(`/libraries/${libraryId}/branding/`, 'PUT', body),
-  uploadLogo: (libraryId: number, file: File) => {
+  get: () => api<BrandingAdmin>(`/library/branding/`),
+  save: (body: BrandingInput) =>
+    api<BrandingAdmin>(`/library/branding/`, 'PUT', body),
+  uploadLogo: (file: File) => {
     const form = new FormData()
     form.append('logo', file)
-    return apiUpload<BrandingAdmin>(`/libraries/${libraryId}/branding/logo/`, form)
+    return apiUpload<BrandingAdmin>(`/library/branding/logo/`, form)
   },
-  removeLogo: (libraryId: number) =>
-    api<BrandingAdmin>(`/libraries/${libraryId}/branding/logo/`, 'DELETE'),
+  removeLogo: () =>
+    api<BrandingAdmin>(`/library/branding/logo/`, 'DELETE'),
 }

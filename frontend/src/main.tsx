@@ -18,6 +18,7 @@ import { BrowserRouter } from 'react-router'
 
 import App from './App.tsx'
 import { AuthProvider } from './auth/AuthContext.tsx'
+import { LibraryProvider } from './auth/LibraryProvider.tsx'
 import { cssVariablesResolver, theme } from './theme.ts'
 
 createRoot(document.getElementById('root')!).render(
@@ -30,7 +31,9 @@ createRoot(document.getElementById('root')!).render(
       <Notifications position="top-right" />
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          <LibraryProvider>
+            <App />
+          </LibraryProvider>
         </AuthProvider>
       </BrowserRouter>
     </MantineProvider>

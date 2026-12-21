@@ -7,9 +7,9 @@ import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render
 
 const MANAGER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'manager', pending_requests: 0 }],
+  staff_role: { role: 'manager' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
-const MEMBER = { ...MARIA, memberships: [{ library_id: 2, library_name: 'Central' }] }
+const MEMBER = { ...MARIA, membership: { status: 'member' as const, rejection_reason: null } }
 const RULES = {
   loan_days: 7,
   renewals_allowed: 1,
@@ -72,15 +72,15 @@ describe('loan rule profiles', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: MANAGER },
-      'GET /api/libraries/2/loan-settings/': { body: RULES },
-      'GET /api/libraries/2/loan-profiles/': { body: [LANCAMENTO, RARA] },
-      'GET /api/libraries/2/schedule/': { body: { weekly: [], status: {}, upcoming: [], can_edit: true } },
-      'POST /api/libraries/2/loan-profiles/': {
+      'GET /api/library/loan-settings/': { body: RULES },
+      'GET /api/library/loan-profiles/': { body: [LANCAMENTO, RARA] },
+      'GET /api/library/schedule/': { body: { weekly: [], status: {}, upcoming: [], can_edit: true } },
+      'POST /api/library/loan-profiles/': {
         status: 201,
         body: { ...LANCAMENTO, id: 3, name: 'Infantil', loan_days: 14, items: 0 },
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/settings' })
+    renderWithProviders(<App />, { route: '/staff/settings' })
     expect(
       await screen.findByText('empréstimo de 3 dias · sem renovação · multa em 10 dias'),
     ).toBeInTheDocument()
@@ -97,7 +97,7 @@ describe('loan rule profiles', () => {
     await user.type(days, '14')
     await user.click(screen.getByRole('button', { name: 'Salvar perfil' }))
     expect(await screen.findByText('Perfil "Infantil" salvo.')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/libraries/2/loan-profiles/')).toEqual({
+    expect(requestBody(fetchMock, 'POST /api/library/loan-profiles/')).toEqual({
       name: 'Infantil',
       local_only: false,
       loan_days: 14,
@@ -110,11 +110,11 @@ describe('loan rule profiles', () => {
     const user = userEvent.setup()
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: MANAGER },
-      'GET /api/libraries/2/loan-settings/': { body: RULES },
-      'GET /api/libraries/2/loan-profiles/': { body: [] },
-      'GET /api/libraries/2/schedule/': { body: { weekly: [], status: {}, upcoming: [], can_edit: true } },
+      'GET /api/library/loan-settings/': { body: RULES },
+      'GET /api/library/loan-profiles/': { body: [] },
+      'GET /api/library/schedule/': { body: { weekly: [], status: {}, upcoming: [], can_edit: true } },
     })
-    renderWithProviders(<App />, { route: '/library/2/settings' })
+    renderWithProviders(<App />, { route: '/staff/settings' })
     const days = await screen.findByRole('textbox', { name: /Prazo do empréstimo/ })
     await user.clear(days)
     await user.type(days, '0')
@@ -128,14 +128,14 @@ describe('loan rule profiles', () => {
   it('members see reading-only items and rules that differ in the catalog', async () => {
     mockApi({
       'GET /api/auth/me/': { body: MEMBER },
-      'GET /api/libraries/2/books/': page([
+      'GET /api/library/books/': page([
         { ...BOOK, loan_rule: { local_only: false, loan_days: 3, renewals_allowed: 0 } },
         { ...BOOK, id: 8, title: 'Atlas do Império', loan_rule: { ...GENERAL_RULE, local_only: true } },
         { ...BOOK, id: 9, title: 'Memórias Póstumas' },
       ]),
-      'GET /api/libraries/2/genres/': { body: [] },
+      'GET /api/library/genres/': { body: [] },
     })
-    renderWithProviders(<App />, { route: '/libraries/2/catalog' })
+    renderWithProviders(<App />, { route: '/catalog' })
     const launch = await screen.findByRole('link', { name: /O Cortiço/ })
     expect(within(launch).getByText('Empréstimo de 3 dias · sem renovação')).toBeInTheDocument()
     const rare = screen.getByRole('link', { name: /Atlas do Império/ })
@@ -166,15 +166,15 @@ describe('loan rule profiles', () => {
     }
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: MANAGER },
-      'GET /api/libraries/2/books/7/': { body: detail },
-      'GET /api/libraries/2/genres/': { body: [] },
-      'GET /api/libraries/2/loan-settings/': { body: RULES },
-      'GET /api/libraries/2/loan-profiles/': { body: [LANCAMENTO, RARA] },
-      'GET /api/libraries/2/schedule/': { body: { weekly: [], status: {}, upcoming: [], can_edit: true } },
-      'PATCH /api/libraries/2/books/7/': { body: { ...detail, rule_profile: 2 } },
-      'GET /api/libraries/2/books/7/copies/': { body: [] },
+      'GET /api/library/books/7/': { body: detail },
+      'GET /api/library/genres/': { body: [] },
+      'GET /api/library/loan-settings/': { body: RULES },
+      'GET /api/library/loan-profiles/': { body: [LANCAMENTO, RARA] },
+      'GET /api/library/schedule/': { body: { weekly: [], status: {}, upcoming: [], can_edit: true } },
+      'PATCH /api/library/books/7/': { body: { ...detail, rule_profile: 2 } },
+      'GET /api/library/books/7/copies/': { body: [] },
     })
-    renderWithProviders(<App />, { route: '/library/2/catalog/7/edit' })
+    renderWithProviders(<App />, { route: '/staff/catalog/7/edit' })
     expect(
       await screen.findByText(/Empréstimo de 7 dias · 1 renovação · multa chega ao valor/),
     ).toBeInTheDocument()
@@ -188,7 +188,7 @@ describe('loan rule profiles', () => {
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
     expect(await screen.findByRole('heading', { name: 'O Cortiço' })).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'PATCH /api/libraries/2/books/7/')).toMatchObject({
+    expect(requestBody(fetchMock, 'PATCH /api/library/books/7/')).toMatchObject({
       rule_profile: 2,
     })
   })

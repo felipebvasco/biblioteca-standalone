@@ -11,41 +11,26 @@ import {
   Text,
   Title,
 } from '@mantine/core'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
+import { Link } from 'react-router'
 
-import {
-  librariesApi,
-  scheduleApi,
-  type LibraryDetail,
-  type LibrarySchedule,
-} from '../api/libraries'
+import { scheduleApi, type LibrarySchedule } from '../api/libraries'
 import { privacyApi } from '../api/privacy'
+import { useLibrary } from '../auth/useLibrary'
 import { DpoContact } from '../components/DpoContact'
 import { useApiData } from '../hooks/useApiData'
 import { formatCep, formatPhone } from '../utils/br'
 import { shortDate } from '../utils/dates'
 import { dayRangeLabel, hoursLabel, timeLabel, weekdayName } from '../utils/hours'
 
+/** The library's contact, address, opening hours and privacy contact. */
 export function LibraryInfoPage() {
   const { t } = useTranslation()
-  const { libraryId } = useParams()
-  const [library, setLibrary] = useState<LibraryDetail | null>(null)
-  const [failed, setFailed] = useState(false)
-  const { data: schedule } = useApiData(
-    () => scheduleApi.get(Number(libraryId)),
-    `schedule-${libraryId}`,
-  )
+  const { library, notConfigured } = useLibrary()
+  const { data: schedule } = useApiData(() => scheduleApi.get(), 'schedule')
 
-  useEffect(() => {
-    librariesApi
-      .detail(Number(libraryId))
-      .then(setLibrary)
-      .catch(() => setFailed(true))
-  }, [libraryId])
-
-  if (failed) return <Alert color="red">{t('libraries.notAvailable')}</Alert>
+  if (notConfigured) return <Alert color="red">{t('libraries.notAvailable')}</Alert>
   if (!library) return <Loader />
 
   return (
@@ -76,7 +61,7 @@ export function LibraryInfoPage() {
           {schedule ? <ScheduleCard schedule={schedule} /> : <Loader />}
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 6 }}>
-          <PrivacyCard libraryId={Number(libraryId)} />
+          <PrivacyCard />
         </Grid.Col>
       </Grid>
     </Stack>
@@ -84,9 +69,9 @@ export function LibraryInfoPage() {
 }
 
 /** "Privacidade nesta biblioteca": its DPO, and the way to the member's requests. */
-function PrivacyCard({ libraryId }: { libraryId: number }) {
+function PrivacyCard() {
   const { t } = useTranslation()
-  const { data } = useApiData(() => privacyApi.info(libraryId), `privacy-card-${libraryId}`)
+  const { data } = useApiData(() => privacyApi.info(), 'privacy-card')
   return (
     <Card withBorder>
       <Stack gap="sm" align="flex-start">
@@ -95,7 +80,7 @@ function PrivacyCard({ libraryId }: { libraryId: number }) {
         <Text size="sm" c="dimmed">
           {t('privacy.member.cardHint')}
         </Text>
-        <Button component={Link} to={`/libraries/${libraryId}/privacy`} variant="light">
+        <Button component={Link} to={'/library/privacy'} variant="light">
           {t('privacy.member.open')}
         </Button>
       </Stack>

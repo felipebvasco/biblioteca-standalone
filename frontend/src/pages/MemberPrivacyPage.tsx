@@ -7,7 +7,6 @@ import {
   Grid,
   Group,
   Loader,
-  Modal,
   Select,
   Stack,
   Text,
@@ -17,32 +16,21 @@ import {
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
+import { Link } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { privacyApi, type LibraryPrivacy, type MyDataRequest } from '../api/privacy'
-import { useAuth } from '../auth/useAuth'
 import { DpoContact } from '../components/DpoContact'
-import { Markdown } from '../components/Markdown'
-import { PolicyAcceptModal } from '../components/PolicyPrompt'
 import { useApiData } from '../hooks/useApiData'
 import { fullDate } from '../utils/dates'
 import { statusColor } from '../utils/privacy'
 
 const DESCRIPTION_MAX = 2000
 
-/** A library's privacy page for its members: requests about their data, DPO and policy. */
+/** The privacy page for people with an account: requests about their data, DPO and policy. */
 export function MemberPrivacyPage() {
   const { t } = useTranslation()
-  const libraryId = Number(useParams().libraryId)
-  const { user } = useAuth()
-  // Reloads when the policy is accepted elsewhere (the prompt shown over every page).
-  const pending = user?.memberships.find((m) => m.library_id === libraryId)?.policy_pending
-  const { data, error, reload } = useApiData(
-    () => privacyApi.info(libraryId).then((info) => ({ libraryId, info })),
-    `member-privacy/${libraryId}/${pending}`,
-  )
-  const info = data?.libraryId === libraryId ? data.info : null
+  const { data: info, error, reload } = useApiData(() => privacyApi.info(), 'member-privacy')
 
   if (error) return <Alert color="red">{t('privacy.loadError')}</Alert>
   if (!info) return <Loader />
@@ -50,13 +38,12 @@ export function MemberPrivacyPage() {
   return (
     <Stack py="md">
       <div>
-        <Anchor component={Link} to={`/libraries/${libraryId}`} size="sm">
+        <Anchor component={Link} to={'/library'} size="sm">
           {info.library.name}
         </Anchor>
         <Title order={2}>{t('privacy.member.title')}</Title>
         <Text c="dimmed">{t('privacy.member.subtitle')}</Text>
       </div>
-      <PolicyStatus info={info} onAccepted={reload} />
       <Grid gap="lg">
         <Grid.Col span={{ base: 12, md: 8 }}>
           {info.can_request ? (
@@ -77,7 +64,7 @@ export function MemberPrivacyPage() {
                     : t('privacy.member.noDpoNoEmail')}
                 </Text>
               )}
-              <PolicyLink info={info} />
+              <PolicyLink />
             </Stack>
           </Card>
         </Grid.Col>
@@ -87,70 +74,14 @@ export function MemberPrivacyPage() {
   )
 }
 
-function PolicyStatus({ info, onAccepted }: { info: LibraryPrivacy; onAccepted: () => void }) {
+/** The library's privacy policy is one of the legal documents everyone accepts. */
+function PolicyLink() {
   const { t } = useTranslation()
-  const { refresh } = useAuth()
-  const [open, setOpen] = useState(false)
-  if (!info.policy || !info.is_member || info.accepted_at) return null
-  return (
-    <>
-      <Alert color="yellow" title={t('privacy.prompt.title')}>
-        <Stack gap="xs" align="flex-start">
-          <Text size="sm">{t('privacy.prompt.blocked')}</Text>
-          <Button size="sm" onClick={() => setOpen(true)}>
-            {t('privacy.member.review')}
-          </Button>
-        </Stack>
-      </Alert>
-      <PolicyAcceptModal
-        libraryId={info.library.id}
-        libraryName={info.library.name}
-        policy={info.policy}
-        opened={open}
-        onClose={() => setOpen(false)}
-        onAccepted={async () => {
-          setOpen(false)
-          onAccepted()
-          await refresh()
-        }}
-        onChanged={onAccepted}
-      />
-    </>
-  )
-}
-
-function PolicyLink({ info }: { info: LibraryPrivacy }) {
-  const { t, i18n } = useTranslation()
-  const [open, setOpen] = useState(false)
-  if (!info.policy) {
-    return (
-      <Text size="sm" c="dimmed">
-        {t('privacy.member.noPolicy')}
-      </Text>
-    )
-  }
   return (
     <Stack gap={2}>
-      <Anchor component="button" type="button" fw={700} size="sm" onClick={() => setOpen(true)}>
-        {t('privacy.member.policyLink', { version: info.policy.version })}
+      <Anchor component={Link} to="/privacy" fw={700} size="sm">
+        {t('privacy.member.policyLink')}
       </Anchor>
-      <Text size="xs" c="dimmed">
-        {[
-          info.accepted_at &&
-            t('privacy.member.acceptedOn', { date: fullDate(info.accepted_at, i18n.language) }),
-          t('privacy.member.complements'),
-        ]
-          .filter(Boolean)
-          .join(' ')}
-      </Text>
-      <Modal
-        opened={open}
-        onClose={() => setOpen(false)}
-        title={t('privacy.member.policyLink', { version: info.policy.version })}
-        size="lg"
-      >
-        <Markdown>{info.policy.content}</Markdown>
-      </Modal>
     </Stack>
   )
 }
@@ -171,7 +102,7 @@ function RequestForm({ info, onSent }: { info: LibraryPrivacy; onSent: () => voi
     if (Object.keys(found).length > 0 || !kind) return
     setBusy(true)
     try {
-      await privacyApi.ask(info.library.id, { kind, description })
+      await privacyApi.ask({ kind, description })
       notifications.show({ color: 'green', message: t('privacy.member.sent') })
       setKind(null)
       setDescription('')

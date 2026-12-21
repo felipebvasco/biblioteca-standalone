@@ -1,5 +1,5 @@
 import { Center, Loader } from '@mantine/core'
-import { Navigate, Outlet, useLocation, useParams } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 
 import type { StaffRole } from '../api/auth'
 import { ConsentGate } from '../components/ConsentGate'
@@ -38,18 +38,9 @@ export function GuestOnly() {
   return <Outlet />
 }
 
-/** Platform admin pages. The API checks this too; the guard just avoids broken screens. */
-export function RequirePlatformAdmin() {
+/** Staff pages that need one of the given roles. The API checks this too. */
+export function RequireStaffRole({ roles }: { roles: StaffRole[] }) {
   const { user } = useAuth()
-  return user?.is_platform_admin ? <Outlet /> : <NotFoundPage />
-}
-
-/** Pages under /library/:libraryId that need one of the given staff roles there. */
-export function RequireLibraryRole({ roles }: { roles: StaffRole[] }) {
-  const { user } = useAuth()
-  const { libraryId } = useParams()
-  const allowed = user?.staff_roles.some(
-    (s) => String(s.library_id) === libraryId && roles.includes(s.role),
-  )
-  return allowed ? <Outlet /> : <NotFoundPage />
+  const role = user?.staff_role?.role
+  return role && roles.includes(role) ? <Outlet /> : <NotFoundPage />
 }

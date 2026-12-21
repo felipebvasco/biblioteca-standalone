@@ -18,7 +18,6 @@ import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
 
 import { ApiError } from '../api/client'
 import {
@@ -28,7 +27,7 @@ import {
   type MemberSummary,
   type StaffLoan,
 } from '../api/loans'
-import { useAuth } from '../auth/useAuth'
+import { useLibrary } from '../auth/useLibrary'
 import { SearchIcon } from '../components/icons'
 import { LoanCheckModal, type Check } from '../components/LoanCheckModal'
 import { MemberPanel } from '../components/MemberPanel'
@@ -50,9 +49,8 @@ const COLUMNS: { key: MemberSort; label: string }[] = [
 /** Every member of the library, with what needs attention and all-time totals (staff). */
 export function MembersPage() {
   const { t, i18n } = useTranslation()
-  const { user } = useAuth()
-  const libraryId = Number(useParams().libraryId)
-  const libraryName = user?.staff_roles.find((s) => s.library_id === libraryId)?.library_name
+  const { library } = useLibrary()
+  const libraryName = library?.name
   const language = i18n.resolvedLanguage ?? 'pt-BR'
   const [filter, setFilter] = useState<MemberFilter>('all')
   const [period, setPeriod] = useState(3)
@@ -63,8 +61,8 @@ export function MembersPage() {
   const [openId, setOpenId] = useState<number | null>(null)
 
   const { data, reload } = useApiData(
-    () => loansApi.libraryMembers(libraryId, { filter, q, period, sort, page }),
-    JSON.stringify([libraryId, filter, q, period, sort, page]),
+    () => loansApi.libraryMembers({ filter, q, period, sort, page }),
+    JSON.stringify([filter, q, period, sort, page]),
     { refreshOnFocus: true },
   )
   const counts = data?.counts
@@ -209,7 +207,6 @@ export function MembersPage() {
 
       {openId !== null && (
         <PanelModal
-          libraryId={libraryId}
           memberId={openId}
           onClose={() => {
             setOpenId(null)
@@ -270,11 +267,9 @@ function StatusBadges({ member, language }: { member: MemberSummary; language: s
 
 /** The Balcão panel in a pop-up, with its own pickup/return dialog. */
 function PanelModal({
-  libraryId,
   memberId,
   onClose,
 }: {
-  libraryId: number
   memberId: number
   onClose: () => void
 }) {
@@ -283,14 +278,14 @@ function PanelModal({
   const [check, setCheck] = useState<Check | null>(null)
   const phone = useMediaQuery('(max-width: 48em)')
   const { data: panel } = useApiData(
-    () => loansApi.member(libraryId, memberId),
-    `${libraryId}/${memberId}/${version}`,
+    () => loansApi.member(memberId),
+    `${memberId}/${version}`,
   )
   const refresh = () => setVersion((v) => v + 1)
 
   async function cancel(loan: StaffLoan) {
     try {
-      await loansApi.staffCancel(libraryId, loan.id)
+      await loansApi.staffCancel(loan.id)
       notifications.show({ color: 'green', message: t('circulation.cancelled') })
       refresh()
     } catch (err) {
@@ -314,7 +309,6 @@ function PanelModal({
           <Loader size="sm" />
         ) : (
           <MemberPanel
-            libraryId={libraryId}
             panel={panel}
             rowProps={{
               onPickup: (loan) => setCheck({ loan, action: 'pickup' }),
@@ -327,7 +321,6 @@ function PanelModal({
       </Modal>
       {check && (
         <LoanCheckModal
-          libraryId={libraryId}
           check={check}
           onClose={() => setCheck(null)}
           onDone={() => {

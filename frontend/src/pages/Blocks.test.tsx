@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest'
 import App from '../App'
 import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render'
 
-const MEMBER = { ...MARIA, memberships: [{ library_id: 2, library_name: 'Central' }] }
+const MEMBER = { ...MARIA, membership: { status: 'member' as const, rejection_reason: null } }
 const WORKER = {
   ...MARIA,
-  staff_roles: [{ library_id: 2, library_name: 'Central', role: 'worker', pending_requests: 0 }],
+  staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
 }
 const CARLA = { id: 5, full_name: 'Carla Teste', cpf: '01311054693' }
 const BLOCK = {
@@ -40,19 +40,19 @@ describe('member blocks', () => {
     let block: typeof BLOCK | null = null
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/libraries/2/circulation/': { body: { pickups: [], overdue: [] } },
-      'GET /api/libraries/2/circulation/members/?q=Carla': { body: [CARLA] },
-      'GET /api/libraries/2/circulation/members/5/': () => ({ body: panel(block) }),
-      'POST /api/libraries/2/members/5/block/': () => {
+      'GET /api/library/circulation/': { body: { pickups: [], overdue: [] } },
+      'GET /api/library/circulation/members/?q=Carla': { body: [CARLA] },
+      'GET /api/library/circulation/members/5/': () => ({ body: panel(block) }),
+      'POST /api/library/members/5/block/': () => {
         block = BLOCK
         return { status: 201, body: BLOCK }
       },
-      'POST /api/libraries/2/blocks/9/lift/': () => {
+      'POST /api/library/blocks/9/lift/': () => {
         block = null
         return { body: { ...BLOCK, lifted_at: '2026-12-11T10:00:00-03:00' } }
       },
     })
-    renderWithProviders(<App />, { route: '/library/2/circulation' })
+    renderWithProviders(<App />, { route: '/staff/circulation' })
     await user.type(await screen.findByRole('textbox', { name: 'Buscar membro' }), 'Carla')
     await user.click(await screen.findByRole('button', { name: /Carla Teste/ }))
     await user.click(await screen.findByRole('button', { name: 'Bloquear membro' }))
@@ -67,7 +67,7 @@ describe('member blocks', () => {
     expect(until).toHaveValue('31/12/2099')
     await user.click(confirm)
     expect(await screen.findByText('Carla Teste foi bloqueado(a).')).toBeInTheDocument()
-    expect(requestBody(fetchMock, 'POST /api/libraries/2/members/5/block/')).toEqual({
+    expect(requestBody(fetchMock, 'POST /api/library/members/5/block/')).toEqual({
       reason: 'Danificou dois livros',
       ends_on: '2099-12-31',
     })
@@ -100,7 +100,7 @@ describe('member blocks', () => {
       },
     })
     renderWithProviders(<App />, { route: '/loans' })
-    expect(await screen.findByText('A Central bloqueou sua conta')).toBeInTheDocument()
+    expect(await screen.findByText('A Biblioteca Central bloqueou sua conta')).toBeInTheDocument()
     expect(screen.getByText('Motivo: Danificou dois livros')).toBeInTheDocument()
   })
 })

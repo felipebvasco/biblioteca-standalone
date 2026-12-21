@@ -9,21 +9,18 @@ export interface NavItem {
 
 /**
  * The menu item for a page: the longest item path the page is under, so a book page
- * (/libraries/2/catalog/7), a magazine (/libraries/2/magazines/3) or a staff form
- * (/library/2/catalog/new, /library/2/magazines/new) lights up "Catalog".
+ * (/catalog/7), a magazine (/magazines/3) or a staff form (/staff/catalog/new,
+ * /staff/magazines/3/edit) lights up "Catalog".
  */
 export function activeItemFor(items: NavItem[], pathname: string): string | undefined {
-  const path = pathname.replace(
-    /^\/librar(?:y|ies)\/(\d+)\/(?:catalog|magazines)/,
-    '/libraries/$1/catalog',
-  )
+  const path = pathname.replace(/^(?:\/staff)?\/(?:catalog|magazines)(?=\/|$)/, '/catalog')
   return items
     .filter((item) => path === item.to || (item.to !== '/' && path.startsWith(`${item.to}/`)))
     .sort((a, b) => b.to.length - a.to.length)[0]?.to
 }
 
 /**
- * Menu for the active context. Only features that exist are listed;
+ * Menu for the active view. Only features that exist are listed;
  * new items are added here as each feature is built.
  */
 export function navItemsFor(context: AppContext): NavItem[] {
@@ -37,54 +34,51 @@ export function navItemsFor(context: AppContext): NavItem[] {
 
 function contextItems(context: AppContext): NavItem[] {
   const home: NavItem = { to: '/', labelKey: 'nav.home' }
+  const catalog: NavItem = { to: '/catalog', labelKey: 'nav.catalog' }
   switch (context.kind) {
-    case 'platform':
-      return [
-        home,
-        { to: '/platform/libraries', labelKey: 'nav.platformLibraries' },
-        { to: '/platform/legal', labelKey: 'nav.platformLegal' },
-        { to: '/platform/audit', labelKey: 'nav.audit' },
-      ]
     case 'staff': {
       const items: NavItem[] = [
         home,
-        { to: `/libraries/${context.libraryId}/catalog`, labelKey: 'nav.catalog' },
-        { to: `/library/${context.libraryId}/circulation`, labelKey: 'nav.circulation' },
-        { to: `/library/${context.libraryId}/loans`, labelKey: 'nav.libraryLoans' },
-        { to: `/library/${context.libraryId}/queues`, labelKey: 'nav.queues' },
-        { to: `/library/${context.libraryId}/members`, labelKey: 'nav.members' },
-        { to: `/library/${context.libraryId}/fines`, labelKey: 'nav.fines' },
-        {
-          to: `/library/${context.libraryId}/approvals`,
-          labelKey: 'nav.approvals',
-          badge: context.pendingRequests,
-        },
+        catalog,
+        { to: '/staff/circulation', labelKey: 'nav.circulation' },
+        { to: '/staff/loans', labelKey: 'nav.libraryLoans' },
+        { to: '/staff/queues', labelKey: 'nav.queues' },
+        { to: '/staff/members', labelKey: 'nav.members' },
+        { to: '/staff/fines', labelKey: 'nav.fines' },
+        { to: '/staff/approvals', labelKey: 'nav.approvals', badge: context.pendingRequests },
       ]
-      if (context.role === 'owner') {
-        items.push({ to: `/library/${context.libraryId}/staff`, labelKey: 'nav.staff' })
-      }
       if (context.role === 'owner' || context.role === 'manager') {
-        items.push({ to: `/library/${context.libraryId}/dashboard`, labelKey: 'nav.dashboard' })
-        items.push({ to: `/library/${context.libraryId}/audit`, labelKey: 'nav.audit' })
+        items.push({ to: '/staff/dashboard', labelKey: 'nav.dashboard' })
+        items.push({ to: '/staff/audit', labelKey: 'nav.audit' })
         items.push({
-          to: `/library/${context.libraryId}/privacy`,
+          to: '/staff/privacy',
           labelKey: 'nav.privacy',
           badge: context.openPrivacyRequests,
         })
-        items.push({ to: `/library/${context.libraryId}/settings`, labelKey: 'nav.settings' })
+        items.push({ to: '/staff/settings', labelKey: 'nav.settings' })
+      }
+      if (context.role === 'owner') {
+        items.push({ to: '/staff/team', labelKey: 'nav.staff' })
+        items.push({ to: '/staff/library-data', labelKey: 'nav.libraryData' })
+        items.push({ to: '/staff/legal', labelKey: 'nav.legal' })
       }
       return items
     }
     case 'member':
       return [
         home,
-        { to: `/libraries/${context.libraryId}/catalog`, labelKey: 'nav.catalog' },
+        catalog,
         { to: '/loans', labelKey: 'nav.myLoans' },
         { to: '/card', labelKey: 'nav.card' },
-        { to: `/libraries/${context.libraryId}`, labelKey: 'nav.myLibrary' },
-        { to: '/libraries', labelKey: 'nav.libraries' },
+        { to: '/library', labelKey: 'nav.myLibrary' },
+        { to: '/library/privacy', labelKey: 'nav.myPrivacy' },
       ]
-    case 'visitor':
-      return [home, { to: '/libraries', labelKey: 'nav.libraries' }]
+    case 'account':
+      return [
+        home,
+        catalog,
+        { to: '/library', labelKey: 'nav.myLibrary' },
+        { to: '/library/privacy', labelKey: 'nav.myPrivacy' },
+      ]
   }
 }

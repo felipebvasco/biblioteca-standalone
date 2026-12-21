@@ -17,12 +17,12 @@ import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
 
 import type { StaffRole } from '../api/auth'
 import { ApiError } from '../api/client'
 import { librariesApi, type StaffEntry } from '../api/libraries'
 import { useAuth } from '../auth/useAuth'
+import { useLibrary } from '../auth/useLibrary'
 import { useApiData } from '../hooks/useApiData'
 import { PersonInviteFields, type PersonInviteValues } from '../components/PersonInviteFields'
 import { formatCpf, isValidCpf, onlyDigits } from '../utils/br'
@@ -30,12 +30,10 @@ import { formatCpf, isValidCpf, onlyDigits } from '../utils/br'
 const ROLES: StaffRole[] = ['owner', 'manager', 'worker']
 
 function AddStaffModal({
-  libraryId,
   opened,
   onClose,
   onAdded,
 }: {
-  libraryId: number
   opened: boolean
   onClose: () => void
   onAdded: () => void
@@ -56,7 +54,7 @@ function AddStaffModal({
   async function handleSubmit(values: PersonInviteValues & { role: StaffRole }) {
     setError(null)
     try {
-      await librariesApi.addStaff(libraryId, {
+      await librariesApi.addStaff({
         cpf: onlyDigits(values.cpf),
         role: values.role,
         full_name: values.full_name.trim(),
@@ -105,16 +103,15 @@ function AddStaffModal({
 /** Owner page: add people to the staff, change roles, deactivate, send password links. */
 export function StaffPage() {
   const { t } = useTranslation()
-  const { libraryId } = useParams()
-  const id = Number(libraryId)
   const { user, refresh } = useAuth()
-  const { data: staff, reload } = useApiData(() => librariesApi.staff(id), String(id))
+  const { library } = useLibrary()
+  const { data: staff, reload } = useApiData(() => librariesApi.staff(), 'staff')
   const [adding, setAdding] = useState(false)
-  const libraryName = user?.staff_roles.find((s) => s.library_id === id)?.library_name
+  const libraryName = library?.name
 
   async function update(entry: StaffEntry, data: { role?: StaffRole; is_active?: boolean }) {
     try {
-      await librariesApi.updateStaff(id, entry.id, data)
+      await librariesApi.updateStaff(entry.id, data)
       reload()
       // My own role may have changed (e.g. an owner stepping down).
       if (entry.user.cpf === user?.cpf) await refresh()
@@ -129,7 +126,7 @@ export function StaffPage() {
 
   async function sendLink(entry: StaffEntry) {
     try {
-      await librariesApi.sendPasswordLink(id, entry.id)
+      await librariesApi.sendPasswordLink(entry.id)
       notifications.show({ color: 'green', message: t('staff.linkSent', { email: entry.user.email }) })
     } catch {
       notifications.show({ color: 'red', message: t('errors.unexpected') })
@@ -224,7 +221,6 @@ export function StaffPage() {
       )}
 
       <AddStaffModal
-        libraryId={id}
         opened={adding}
         onClose={() => setAdding(false)}
         onAdded={reload}

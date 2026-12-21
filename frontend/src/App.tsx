@@ -2,7 +2,7 @@ import { Loader } from '@mantine/core'
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router'
 
-import { GuestOnly, RequireAuth, RequireLibraryRole, RequirePlatformAdmin } from './auth/guards'
+import { GuestOnly, RequireAuth, RequireStaffRole } from './auth/guards'
 import { PageLoadBoundary } from './components/PageLoadBoundary'
 import { AppLayout, PublicLayout } from './layout/AppLayout'
 import { ApprovalsPage } from './pages/ApprovalsPage'
@@ -11,7 +11,6 @@ import { BookFormPage } from './pages/BookFormPage'
 import { CatalogPage } from './pages/CatalogPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { HomePage } from './pages/HomePage'
-import { LibrariesPage } from './pages/LibrariesPage'
 import { LibraryInfoPage } from './pages/LibraryInfoPage'
 import { LibraryPrivacyPage } from './pages/LibraryPrivacyPage'
 import { LegalDocumentPage } from './pages/LegalDocumentPage'
@@ -32,9 +31,8 @@ import { MyLoansPage } from './pages/MyLoansPage'
 import { MagazineDetailPage } from './pages/MagazineDetailPage'
 import { MagazineFormPage } from './pages/MagazineFormPage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { PlatformAuditPage } from './pages/PlatformAuditPage'
-import { PlatformLegalPage } from './pages/PlatformLegalPage'
-import { PlatformLibrariesPage } from './pages/PlatformLibrariesPage'
+import { LegalDocumentsPage } from './pages/LegalDocumentsPage'
+import { LibraryDataPage } from './pages/LibraryDataPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ResendVerificationPage } from './pages/ResendVerificationPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
@@ -53,37 +51,30 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route index element={<HomePage />} />
-          <Route path="libraries" element={<LibrariesPage />} />
           <Route path="loans" element={<MyLoansPage />} />
           <Route path="card" element={<MyCardPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="preferences" element={<PreferencesPage />} />
-          <Route path="libraries/:libraryId" element={<LibraryInfoPage />} />
-          <Route path="libraries/:libraryId/privacy" element={<MemberPrivacyPage />} />
-          <Route path="libraries/:libraryId/catalog" element={<CatalogPage />} />
-          <Route path="libraries/:libraryId/catalog/:bookId" element={<BookDetailPage />} />
-          <Route
-            path="libraries/:libraryId/magazines/:magazineId"
-            element={<MagazineDetailPage />}
-          />
-          <Route element={<RequireLibraryRole roles={['owner', 'manager', 'worker']} />}>
-            <Route path="library/:libraryId/approvals" element={<ApprovalsPage />} />
-            <Route path="library/:libraryId/circulation" element={<CirculationPage />} />
-            <Route path="library/:libraryId/loans" element={<LibraryLoansPage />} />
-            <Route path="library/:libraryId/queues" element={<QueuesPage />} />
-            <Route path="library/:libraryId/members" element={<MembersPage />} />
-            <Route path="library/:libraryId/fines" element={<LibraryFinesPage />} />
-            <Route path="library/:libraryId/catalog/new" element={<BookFormPage />} />
-            <Route path="library/:libraryId/catalog/:bookId/edit" element={<BookFormPage />} />
-            <Route path="library/:libraryId/magazines/new" element={<MagazineFormPage />} />
-            <Route
-              path="library/:libraryId/magazines/:magazineId/edit"
-              element={<MagazineFormPage />}
-            />
+          <Route path="library" element={<LibraryInfoPage />} />
+          <Route path="library/privacy" element={<MemberPrivacyPage />} />
+          <Route path="catalog" element={<CatalogPage />} />
+          <Route path="catalog/:bookId" element={<BookDetailPage />} />
+          <Route path="magazines/:magazineId" element={<MagazineDetailPage />} />
+          <Route element={<RequireStaffRole roles={['owner', 'manager', 'worker']} />}>
+            <Route path="staff/approvals" element={<ApprovalsPage />} />
+            <Route path="staff/circulation" element={<CirculationPage />} />
+            <Route path="staff/loans" element={<LibraryLoansPage />} />
+            <Route path="staff/queues" element={<QueuesPage />} />
+            <Route path="staff/members" element={<MembersPage />} />
+            <Route path="staff/fines" element={<LibraryFinesPage />} />
+            <Route path="staff/catalog/new" element={<BookFormPage />} />
+            <Route path="staff/catalog/:bookId/edit" element={<BookFormPage />} />
+            <Route path="staff/magazines/new" element={<MagazineFormPage />} />
+            <Route path="staff/magazines/:magazineId/edit" element={<MagazineFormPage />} />
           </Route>
-          <Route element={<RequireLibraryRole roles={['owner', 'manager']} />}>
+          <Route element={<RequireStaffRole roles={['owner', 'manager']} />}>
             <Route
-              path="library/:libraryId/dashboard"
+              path="staff/dashboard"
               element={
                 <PageLoadBoundary>
                   <Suspense fallback={<Loader my="md" />}>
@@ -92,17 +83,14 @@ export default function App() {
                 </PageLoadBoundary>
               }
             />
-            <Route path="library/:libraryId/settings" element={<LibrarySettingsPage />} />
-            <Route path="library/:libraryId/audit" element={<LibraryAuditPage />} />
-            <Route path="library/:libraryId/privacy" element={<LibraryPrivacyPage />} />
+            <Route path="staff/settings" element={<LibrarySettingsPage />} />
+            <Route path="staff/audit" element={<LibraryAuditPage />} />
+            <Route path="staff/privacy" element={<LibraryPrivacyPage />} />
           </Route>
-          <Route element={<RequireLibraryRole roles={['owner']} />}>
-            <Route path="library/:libraryId/staff" element={<StaffPage />} />
-          </Route>
-          <Route element={<RequirePlatformAdmin />}>
-            <Route path="platform/libraries" element={<PlatformLibrariesPage />} />
-            <Route path="platform/legal" element={<PlatformLegalPage />} />
-            <Route path="platform/audit" element={<PlatformAuditPage />} />
+          <Route element={<RequireStaffRole roles={['owner']} />}>
+            <Route path="staff/team" element={<StaffPage />} />
+            <Route path="staff/library-data" element={<LibraryDataPage />} />
+            <Route path="staff/legal" element={<LegalDocumentsPage />} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>

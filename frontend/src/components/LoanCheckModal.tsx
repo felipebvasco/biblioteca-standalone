@@ -24,12 +24,10 @@ export type Check = { loan: StaffLoan; action: 'pickup' | 'return' }
 
 /** Confirm a pickup or a return, checking the copy's condition (the last one found). */
 export function LoanCheckModal({
-  libraryId,
   check,
   onClose,
   onDone,
 }: {
-  libraryId: number
   check: Check
   onClose: () => void
   onDone: () => void
@@ -56,10 +54,10 @@ export function LoanCheckModal({
     setError(null)
     try {
       const data = { condition, notes: notes.trim() }
-      if (action === 'pickup') await loansApi.pickup(libraryId, loan.id, data)
+      if (action === 'pickup') await loansApi.pickup(loan.id, data)
       else {
         const charge = asksCharge ? damageFee : null
-        await loansApi.giveBack(libraryId, loan.id, { ...data, charge })
+        await loansApi.giveBack(loan.id, { ...data, charge })
       }
       notifications.show({
         color: 'green',

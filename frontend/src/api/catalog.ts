@@ -152,43 +152,41 @@ function query(filters: CatalogFilters): string {
   return text ? `?${text}` : ''
 }
 
-const base = (libraryId: number) => `/libraries/${libraryId}`
+const base = '/library'
 
 export const catalogApi = {
-  books: (libraryId: number, filters: CatalogFilters = {}) =>
-    api<CatalogPage>(`${base(libraryId)}/books/${query(filters)}`),
-  book: (libraryId: number, bookId: number) =>
-    api<Book>(`${base(libraryId)}/books/${bookId}/`),
-  createBook: (libraryId: number, data: BookInput) =>
-    api<Book>(`${base(libraryId)}/books/`, 'POST', data),
-  updateBook: (libraryId: number, bookId: number, data: Partial<BookInput> & { is_active?: boolean }) =>
-    api<Book>(`${base(libraryId)}/books/${bookId}/`, 'PATCH', data),
-  uploadCover: (libraryId: number, bookId: number, file: File) => {
+  books: (filters: CatalogFilters = {}) =>
+    api<CatalogPage>(`${base}/books/${query(filters)}`),
+  book: (bookId: number) =>
+    api<Book>(`${base}/books/${bookId}/`),
+  createBook: (data: BookInput) =>
+    api<Book>(`${base}/books/`, 'POST', data),
+  updateBook: (bookId: number, data: Partial<BookInput> & { is_active?: boolean }) =>
+    api<Book>(`${base}/books/${bookId}/`, 'PATCH', data),
+  uploadCover: (bookId: number, file: File) => {
     const form = new FormData()
     form.append('cover', file)
-    return apiUpload<{ cover_url: string }>(`${base(libraryId)}/books/${bookId}/cover/`, form)
+    return apiUpload<{ cover_url: string }>(`${base}/books/${bookId}/cover/`, form)
   },
-  removeCover: (libraryId: number, bookId: number) =>
-    api<void>(`${base(libraryId)}/books/${bookId}/cover/`, 'DELETE'),
-  lookupIsbn: (libraryId: number, isbn: string) =>
-    api<IsbnLookup>(`${base(libraryId)}/catalog/isbn/${encodeURIComponent(isbn)}/`),
-  stashedCoverUrl: (libraryId: number, token: string) =>
-    `/api${base(libraryId)}/catalog/covers/${token}/`,
-  copies: (libraryId: number, bookId: number) =>
-    api<Copy[]>(`${base(libraryId)}/books/${bookId}/copies/`),
+  removeCover: (bookId: number) =>
+    api<void>(`${base}/books/${bookId}/cover/`, 'DELETE'),
+  lookupIsbn: (isbn: string) =>
+    api<IsbnLookup>(`${base}/catalog/isbn/${encodeURIComponent(isbn)}/`),
+  stashedCoverUrl: (token: string) =>
+    `/api${base}/catalog/covers/${token}/`,
+  copies: (bookId: number) =>
+    api<Copy[]>(`${base}/books/${bookId}/copies/`),
   addCopies: (
-    libraryId: number,
     bookId: number,
     data: { count: number; acquisition: Acquisition; acquired_on: string | null },
-  ) => api<Copy[]>(`${base(libraryId)}/books/${bookId}/copies/`, 'POST', data),
+  ) => api<Copy[]>(`${base}/books/${bookId}/copies/`, 'POST', data),
   updateCopy: (
-    libraryId: number,
     copyId: number,
     data: Partial<Pick<Copy, 'condition' | 'notes' | 'is_active'>>,
-  ) => api<Copy>(`${base(libraryId)}/copies/${copyId}/`, 'PATCH', data),
-  genres: (libraryId: number) => api<Genre[]>(`${base(libraryId)}/genres/`),
-  createGenre: (libraryId: number, data: { name_pt: string; name_en: string }) =>
-    api<Genre>(`${base(libraryId)}/genres/`, 'POST', data),
+  ) => api<Copy>(`${base}/copies/${copyId}/`, 'PATCH', data),
+  genres: () => api<Genre[]>(`${base}/genres/`),
+  createGenre: (data: { name_pt: string; name_en: string }) =>
+    api<Genre>(`${base}/genres/`, 'POST', data),
 }
 
 /** Registration numbers (tombo) are shown with six digits: 000042. */
@@ -280,36 +278,33 @@ export interface IssueInput {
 }
 
 export const magazinesApi = {
-  list: (libraryId: number, filters: CatalogFilters = {}) =>
-    api<MagazineCatalogPage>(`${base(libraryId)}/magazines/${query(filters)}`),
-  get: (libraryId: number, magazineId: number) =>
-    api<Magazine>(`${base(libraryId)}/magazines/${magazineId}/`),
-  create: (libraryId: number, data: MagazineInput) =>
-    api<Magazine>(`${base(libraryId)}/magazines/`, 'POST', data),
+  list: (filters: CatalogFilters = {}) =>
+    api<MagazineCatalogPage>(`${base}/magazines/${query(filters)}`),
+  get: (magazineId: number) =>
+    api<Magazine>(`${base}/magazines/${magazineId}/`),
+  create: (data: MagazineInput) =>
+    api<Magazine>(`${base}/magazines/`, 'POST', data),
   update: (
-    libraryId: number,
     magazineId: number,
     data: Partial<MagazineInput> & { is_active?: boolean },
-  ) => api<Magazine>(`${base(libraryId)}/magazines/${magazineId}/`, 'PATCH', data),
-  createIssue: (libraryId: number, magazineId: number, data: IssueInput) =>
-    api<Issue>(`${base(libraryId)}/magazines/${magazineId}/issues/`, 'POST', data),
+  ) => api<Magazine>(`${base}/magazines/${magazineId}/`, 'PATCH', data),
+  createIssue: (magazineId: number, data: IssueInput) =>
+    api<Issue>(`${base}/magazines/${magazineId}/issues/`, 'POST', data),
   updateIssue: (
-    libraryId: number,
     issueId: number,
     data: Partial<IssueInput> & { is_active?: boolean },
-  ) => api<Issue>(`${base(libraryId)}/issues/${issueId}/`, 'PATCH', data),
-  uploadIssueCover: (libraryId: number, issueId: number, file: File) => {
+  ) => api<Issue>(`${base}/issues/${issueId}/`, 'PATCH', data),
+  uploadIssueCover: (issueId: number, file: File) => {
     const form = new FormData()
     form.append('cover', file)
-    return apiUpload<{ cover_url: string }>(`${base(libraryId)}/issues/${issueId}/cover/`, form)
+    return apiUpload<{ cover_url: string }>(`${base}/issues/${issueId}/cover/`, form)
   },
-  removeIssueCover: (libraryId: number, issueId: number) =>
-    api<void>(`${base(libraryId)}/issues/${issueId}/cover/`, 'DELETE'),
-  issueCopies: (libraryId: number, issueId: number) =>
-    api<Copy[]>(`${base(libraryId)}/issues/${issueId}/copies/`),
+  removeIssueCover: (issueId: number) =>
+    api<void>(`${base}/issues/${issueId}/cover/`, 'DELETE'),
+  issueCopies: (issueId: number) =>
+    api<Copy[]>(`${base}/issues/${issueId}/copies/`),
   addIssueCopies: (
-    libraryId: number,
     issueId: number,
     data: { count: number; acquisition: Acquisition; acquired_on: string | null },
-  ) => api<Copy[]>(`${base(libraryId)}/issues/${issueId}/copies/`, 'POST', data),
+  ) => api<Copy[]>(`${base}/issues/${issueId}/copies/`, 'POST', data),
 }

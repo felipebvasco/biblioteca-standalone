@@ -44,32 +44,29 @@ function errorText(error: unknown, fallback: string): string {
 
 /** Settings: weekly hours, national holidays (closed or opened with own hours) and the
  * library's own closed days or special hours. Owners and managers only. */
-export function OpeningHoursSection({ libraryId }: { libraryId: number }) {
-  const { data, reload } = useApiData(() => scheduleApi.get(libraryId), `schedule-${libraryId}`)
+export function OpeningHoursSection() {
+  const { data, reload } = useApiData(() => scheduleApi.get(), `schedule`)
   if (!data) return <Loader />
   return (
     <Grid gap="lg">
       <Grid.Col span={{ base: 12, md: 6 }}>
         <WeeklyHours
           key={JSON.stringify(data.weekly)}
-          libraryId={libraryId}
           schedule={data}
           onSaved={reload}
         />
       </Grid.Col>
       <Grid.Col span={{ base: 12, md: 6 }}>
-        <SpecialDays libraryId={libraryId} schedule={data} onChanged={reload} />
+        <SpecialDays schedule={data} onChanged={reload} />
       </Grid.Col>
     </Grid>
   )
 }
 
 function WeeklyHours({
-  libraryId,
   schedule,
   onSaved,
 }: {
-  libraryId: number
   schedule: LibrarySchedule
   onSaved: () => void
 }) {
@@ -86,7 +83,7 @@ function WeeklyHours({
     setSaving(true)
     setError(null)
     try {
-      await scheduleApi.saveWeek(libraryId, days)
+      await scheduleApi.saveWeek(days)
       notifications.show({ color: 'green', message: t('hours.saved') })
       onSaved()
     } catch (err) {
@@ -169,11 +166,9 @@ function WeeklyHours({
 }
 
 function SpecialDays({
-  libraryId,
   schedule,
   onChanged,
 }: {
-  libraryId: number
   schedule: LibrarySchedule
   onChanged: () => void
 }) {
@@ -195,7 +190,6 @@ function SpecialDays({
         {national.map((day) => (
           <HolidayRow
             key={`${day.date}-${day.id}-${day.opens}-${day.closes}`}
-            libraryId={libraryId}
             day={day}
             onChanged={onChanged}
           />
@@ -209,11 +203,10 @@ function SpecialDays({
           </Text>
         )}
         {own.map((day) => (
-          <OwnDayRow key={day.id} libraryId={libraryId} day={day} onChanged={onChanged} />
+          <OwnDayRow key={day.id} day={day} onChanged={onChanged} />
         ))}
         {adding ? (
           <AddDayForm
-            libraryId={libraryId}
             onDone={(added) => {
               setAdding(false)
               if (added) onChanged()
@@ -234,11 +227,9 @@ function SpecialDays({
 
 /** A national holiday: closed by default; "Abrir neste dia" opens it with its own hours. */
 function HolidayRow({
-  libraryId,
   day,
   onChanged,
 }: {
-  libraryId: number
   day: UpcomingDay
   onChanged: () => void
 }) {
@@ -267,7 +258,7 @@ function HolidayRow({
   const open = day.id !== null
   function saveTimes() {
     if (!open || !opens || !closes || (opens === day.opens && closes === day.closes)) return
-    void run(() => scheduleApi.updateDay(libraryId, day.id!, { opens, closes }))
+    void run(() => scheduleApi.updateDay(day.id!, { opens, closes }))
   }
 
   return (
@@ -317,8 +308,8 @@ function HolidayRow({
         onClick={() =>
           run(() =>
             open
-              ? scheduleApi.removeDay(libraryId, day.id!)
-              : scheduleApi.addDay(libraryId, {
+              ? scheduleApi.removeDay(day.id!)
+              : scheduleApi.addDay({
                   date: day.date,
                   for_holiday: true,
                   opens: day.usual_opens ?? DEFAULT_OPENS,
@@ -334,11 +325,9 @@ function HolidayRow({
 }
 
 function OwnDayRow({
-  libraryId,
   day,
   onChanged,
 }: {
-  libraryId: number
   day: UpcomingDay
   onChanged: () => void
 }) {
@@ -373,7 +362,7 @@ function OwnDayRow({
         onClick={async () => {
           setBusy(true)
           try {
-            await scheduleApi.removeDay(libraryId, day.id!)
+            await scheduleApi.removeDay(day.id!)
             onChanged()
           } finally {
             setBusy(false)
@@ -387,10 +376,8 @@ function OwnDayRow({
 }
 
 function AddDayForm({
-  libraryId,
   onDone,
 }: {
-  libraryId: number
   onDone: (added: boolean) => void
 }) {
   const { t, i18n } = useTranslation()
@@ -413,19 +400,19 @@ function AddDayForm({
     let cancelled = false
     const [start, end] = impactKey.split('|')
     scheduleApi
-      .impact(libraryId, start, end || undefined)
+      .impact(start, end || undefined)
       .then((value) => !cancelled && setImpactOf({ key: impactKey, value }))
       .catch(() => undefined)
     return () => {
       cancelled = true
     }
-  }, [libraryId, impactKey])
+  }, [impactKey])
 
   async function add() {
     setSaving(true)
     setError(null)
     try {
-      await scheduleApi.addDay(libraryId, {
+      await scheduleApi.addDay({
         date: from,
         end_date: to || null,
         reason: reason.trim(),

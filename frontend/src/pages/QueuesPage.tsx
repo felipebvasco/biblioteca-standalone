@@ -14,10 +14,9 @@ import {
 import { useDebouncedValue } from '@mantine/hooks'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
 
 import { loansApi, type QueueSummary } from '../api/loans'
-import { useAuth } from '../auth/useAuth'
+import { useLibrary } from '../auth/useLibrary'
 import { BookCover } from '../components/BookCover'
 import { ClockIcon, SearchIcon } from '../components/icons'
 import { QueueModal } from '../components/QueueButton'
@@ -29,15 +28,14 @@ import { itemTitle } from '../utils/loans'
 /** Staff: every book and magazine issue with people waiting, longest wait first. */
 export function QueuesPage() {
   const { t } = useTranslation()
-  const { user } = useAuth()
-  const libraryId = Number(useParams().libraryId)
-  const libraryName = user?.staff_roles.find((s) => s.library_id === libraryId)?.library_name
+  const { library } = useLibrary()
+  const libraryName = library?.name
   const [search, setSearch] = useState('')
   const [q] = useDebouncedValue(search.trim(), 300)
   const [open, setOpen] = useState<QueueSummary | null>(null)
   const { data: lines, reload } = useApiData(
-    () => loansApi.queues(libraryId, q),
-    `${libraryId}/${q}`,
+    () => loansApi.queues(q),
+    `${q}`,
     { refreshOnFocus: true },
   )
 
@@ -78,7 +76,6 @@ export function QueuesPage() {
 
       {open && (
         <QueueModal
-          libraryId={libraryId}
           kind={open.item.kind}
           itemId={open.item.kind === 'book' ? open.item.id : (open.item.issue_id ?? 0)}
           title={itemTitle(open, t)}

@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { type BrandingAdmin, brandingApi, type Palette } from '../api/branding'
 import { ApiError } from '../api/client'
-import { useAuth } from '../auth/useAuth'
+import { useLibrary } from '../auth/useLibrary'
 import { useApiData } from '../hooks/useApiData'
 import { contrastChecks, HUB_COLOR, HUB_PALETTE, isHexColor, palette } from '../utils/palette'
 import { brandInitials, LibraryLogo } from './LibraryBrand'
@@ -39,36 +39,26 @@ const LOGO_MAX_BYTES = 1024 * 1024
 const NAME_MAX = 60
 
 /** Settings › Identidade visual: display name, logo and primary color. Owners and managers. */
-export function BrandingSection({ libraryId }: { libraryId: number }) {
+export function BrandingSection() {
   const { t } = useTranslation()
-  const { data, error, reload } = useApiData(
-    () => brandingApi.get(libraryId),
-    `branding:${libraryId}`,
-  )
+  const { data, error, reload } = useApiData(() => brandingApi.get(), 'branding')
   if (error) return <Alert color="red">{t('errors.unexpected')}</Alert>
   if (!data) return <Loader />
   return (
-    <BrandingForm
-      // Keyed by library only: a logo change reloads the data without losing unsaved edits.
-      key={libraryId}
-      libraryId={libraryId}
-      initial={data}
-      onSaved={reload}
-    />
+    // Not keyed by the data: a logo change reloads it without losing unsaved edits.
+    <BrandingForm initial={data} onSaved={reload} />
   )
 }
 
 function BrandingForm({
-  libraryId,
   initial,
   onSaved,
 }: {
-  libraryId: number
   initial: BrandingAdmin
   onSaved: () => void
 }) {
   const { t } = useTranslation()
-  const { refresh } = useAuth()
+  const { reload: reloadLibrary } = useLibrary()
   const [name, setName] = useState(initial.display_name)
   const [color, setColor] = useState(initial.primary_color ?? HUB_COLOR)
   const [saving, setSaving] = useState(false)
@@ -96,7 +86,7 @@ function BrandingForm({
   async function afterChange(message: string) {
     notifications.show({ color: 'green', message })
     // The header, menu and colors follow the saved look.
-    await refresh().catch(() => undefined)
+    await reloadLibrary()
     onSaved()
   }
 
@@ -104,7 +94,7 @@ function BrandingForm({
     setSaving(true)
     setErrors({})
     try {
-      await brandingApi.save(libraryId, { display_name: displayName, primary_color: primary })
+      await brandingApi.save({ display_name: displayName, primary_color: primary })
       await afterChange(t('branding.saved'))
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) {
@@ -137,7 +127,7 @@ function BrandingForm({
     }
     setLogoBusy(true)
     try {
-      await brandingApi.uploadLogo(libraryId, file)
+      await brandingApi.uploadLogo(file)
       await afterChange(t('branding.logo.saved'))
     } catch (err) {
       setLogoError(err instanceof ApiError ? err.message : t('errors.unexpected'))
@@ -150,7 +140,7 @@ function BrandingForm({
     setLogoError(null)
     setLogoBusy(true)
     try {
-      await brandingApi.removeLogo(libraryId)
+      await brandingApi.removeLogo()
       await afterChange(t('branding.logo.removed'))
     } catch (err) {
       setLogoError(err instanceof ApiError ? err.message : t('errors.unexpected'))
