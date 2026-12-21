@@ -1,39 +1,37 @@
-# Hub dos Livros
+# Hub dos Livros — self-hosted edition
 
-_Repository: `biblioteca-reassembled`._
+_Repository: `biblioteca-standalone`._
 
-A multi-tenant library management system for private libraries in Brazil, built to comply with the
-**LGPD** and Brazilian data standards.
+Library management for **one library in Brazil**, built to comply with the **LGPD** and Brazilian data
+standards. It is **not a SaaS**: the library downloads it, hosts it on its own server, configures everything in the
+app and uses it only for itself. Derived from the multi-tenant
+[Hub dos Livros](https://github.com/felipebvasco/biblioteca-reassembled).
 
-> 🚧 **Status:** Phases 1 (foundation) and 2 (library operations) are complete. Phase 3
-> (management) is in review: **dashboard and reports**, the **audit log viewer**, the **LGPD
-> panel** and **per-library branding** are done, each in its own pull request.
+> 🚧 **Status:** being adapted from the multi-tenant edition. The roadmap is in
+> [docs/requirements.md §10](docs/requirements.md#10-roadmap); each step is documented in [docs/changes/](docs/changes/).
+> Until step 2 is merged the code still behaves like the multi-tenant edition. Study project.
 
 ## Features
 
-- Independent libraries sharing one platform, each with its own staff, collection and members
-- Roles: platform admin, library owner, manager, worker and member; members aged 15–17 join with
-  guardian data and staff approval
-- LGPD: versioned Terms of Use and Privacy Policy with consent records, audit log (1-year
-  retention), soft delete, "Meu perfil" with data download (JSON/PDF) and account deletion
-- Catalog of books and magazines (title → issues → copies), automatic ISBN lookup, covers,
-  genres, registration numbers (tombo)
-- Loans requested in the app and picked up at the counter, renewals, waiting lines, fines
-  (simulated online payment), member blocks, email notices, digital library card with QR code
-- Per-library loan rules and rule profiles, opening hours, national holidays and special days
-- **Painel** (owners and managers): loans, fine revenue, new members and most borrowed items
-  per period, with charts and PDF/Excel export; CSV/PDF export of the Empréstimos page
-- **Auditoria**: the library's audit log for owners and managers (filters, readable details, IP;
-  viewing it is recorded too) and a platform audit log for the platform admin, without members' data
-- **LGPD panel** (owners and managers): members' data requests (all art. 18 rights, 15-day
-  countdown, email at every change), the library's own versioned privacy policy (accepted when
-  joining and at each new version) and its data protection officer
-- **Identidade visual** (owners and managers): each library's display name, logo and primary
-  color (shades generated, always readable in light and dark mode), applied to the app while it is
-  the active context, the digital card, PDFs and emails
+- **One installation = one library**: roles owner, manager, worker and member
+- **Setup wizard** on first access and an **Administração** panel for the owner: library data, email server
+  (SMTP), outside integrations, sign-up mode (open or desk only), public catalog, legal documents, staff
+- LGPD: the library's own versioned Terms of Use and Privacy Policy with consent records, audit log (1-year
+  retention), soft delete, "Meu perfil" with data download (JSON/PDF) and account deletion, LGPD panel for data
+  requests and the DPO
+- Catalog of books and magazines (title → issues → copies), automatic ISBN lookup, covers, genres, registration
+  numbers (tombo); public catalog that can be turned off
+- Loans requested in the app and picked up at the counter, renewals, waiting lines, fines (simulated online
+  payment), member blocks, email notices, digital library card with QR code; members aged 15–17 with guardian data
+  and staff approval
+- Loan rules and rule profiles, opening hours, national holidays and special days
+- **Painel** (dashboard and reports with PDF/Excel export), **Auditoria** (audit log viewer), **Identidade visual**
+  (display name, logo and primary color across the whole app, card, PDFs and emails)
 - Interface in Português (pt-BR) and English, light and dark themes
+- Built for a large library: tested with 50,000 members, 200,000 copies and 200 concurrent users
+- Self-hosted deployment with automatic HTTPS, backups and upgrades
 
-See [docs/requirements.md](docs/requirements.md) for the full requirements and roadmap.
+See [docs/requirements.md](docs/requirements.md) for the full requirements.
 
 ## Tech stack
 
@@ -59,8 +57,7 @@ docker compose up --build
 During development no email really leaves your machine: confirmation and password-reset emails
 appear in Mailpit, so any made-up address works.
 
-Create a platform admin (manages libraries at http://localhost:5173/platform/libraries and has
-Django admin access):
+Until the setup wizard exists (roadmap step 4), create an account with Django admin access:
 
 ```bash
 docker compose exec backend python manage.py createsuperuser
@@ -115,5 +112,7 @@ docs/       requirements and design documents
 
 - `main` is protected: open a pull request from a branch such as `feat/...` or `fix/...`.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/).
+- Every pull request has its documentation file in `docs/changes/` (with unit and load test results and a
+  neutral reviewer's verdict), as described in [docs/requirements.md §9](docs/requirements.md#9-development-workflow).
 - CI must pass before merging: "Backend (lint + tests)" and "Frontend (lint + typecheck + tests +
   build)".
