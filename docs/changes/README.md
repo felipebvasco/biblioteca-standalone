@@ -1,0 +1,16 @@
+# Change documents
+
+One file per pull request, numbered in order: `NNN-short-name.md`. Each file records:
+
+1. **Asked** — what was requested (with the decisions taken and who took them).
+2. **Done** — what changed, by area (backend, frontend, docs), and what was deliberately left out.
+3. **How to test** — manual steps, with any test accounts or commands.
+4. **Unit tests** — what is covered and the test run result.
+5. **Mass and load tests** — dataset, Locust scenario, results against the targets in
+   [requirements §8.1](../requirements.md#81-scalability-targets-large-library) (from step 3 on).
+6. **Neutral review** — the verdict of a fresh reviewer that read only the documentation, and what was changed
+   because of it.
+
+| # | Pull request | Topic |
+|---|---|---|
+| 001 | [#1](https://github.com/felipebvasco/biblioteca-standalone/pull/1) | [Scope of the self-hosted edition](001-standalone-scope.md) |
