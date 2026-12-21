@@ -1,5 +1,6 @@
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, IntegerField, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
 from rest_framework import status
@@ -13,6 +14,7 @@ from rest_framework.views import APIView
 
 from apps.audit.log import record
 from apps.audit.models import Action
+from apps.core.pagination import CappedPagination, fill_page
 from apps.libraries.access import STAFF_ROLES, HasLibraryRole, staff_role_in
 from apps.libraries.models import StaffRole
 from apps.libraries.views import LibraryScopedMixin
@@ -43,13 +45,6 @@ class StaffMixin(LibraryScopedMixin):
 
     def get_book(self) -> Book:
         return get_object_or_404(Book, pk=self.kwargs["book_id"], library=self.get_library())
-
-
-def held_copy_ids():
-    """Copies on loan or waiting for pickup: not available to anyone else."""
-    from apps.loans.models import Loan, open_loan_q
-
-    return Loan.objects.filter(open_loan_q()).values("copy_id")
 
 
 def my_open_loans(user, **copy_filter) -> list:
@@ -100,13 +95,33 @@ def loan_summary(loan: dict | None) -> dict | None:
     return {k: loan[k] for k in ("id", "status", "hold_until", "due_date")}
 
 
+def free_copy_q() -> Q:
+    """A copy anyone could take now: in good condition and not held by an open loan.
+    NOT EXISTS uses the loan's copy index, row by row (no scan of every open loan)."""
+    from apps.loans.models import Loan, open_loan_q
+
+    held = Loan.objects.filter(copy=OuterRef("pk")).filter(open_loan_q())
+    return Q(condition=CopyCondition.GOOD) & ~Exists(held)
+
+
+def count_copies(copies, field: str) -> Coalesce:
+    """COUNT of these copies per row of the outer query, as a correlated subquery: computed
+    only for the rows shown (a page), never for the whole catalog."""
+    counted = copies.order_by().values(field).annotate(n=Count("id")).values("n")[:1]
+    return Coalesce(Subquery(counted, output_field=IntegerField()), 0)
+
+
 def with_copy_counts(queryset):
-    active = Q(copies__is_active=True)
-    free = Q(copies__condition=CopyCondition.GOOD) & ~Q(copies__id__in=held_copy_ids())
+    active = Copy.objects.filter(book=OuterRef("pk"), is_active=True)
     return queryset.annotate(
-        copies_total=Count("copies", filter=active, distinct=True),
-        copies_available=Count("copies", filter=active & free, distinct=True),
+        copies_total=count_copies(active, "book"),
+        copies_available=count_copies(active.filter(free_copy_q()), "book"),
     )
+
+
+def has_free_copy(**outer) -> Exists:
+    """For the "available now" filter: `book=OuterRef("pk")` or `issue__magazine=...`."""
+    return Exists(Copy.objects.filter(is_active=True, **outer).filter(free_copy_q()))
 
 
 # --- ISBN lookup (staff) -------------------------------------------------------------
@@ -200,6 +215,14 @@ class BookPagination(PageNumberPagination):
     page_size = 24
 
 
+class CatalogPagination(CappedPagination):
+    """The catalog's own lists: 24 per page, counted up to 100 pages (members search or
+    filter long before page 100)."""
+
+    page_size = 24
+    count_cap = 2_400
+
+
 class BookListCreate(LibraryScopedMixin, APIView):
     """Anyone logged in browses a library's catalog (choosing a library before joining);
     staff also see deactivated books and create new ones."""
@@ -220,31 +243,45 @@ class BookListCreate(LibraryScopedMixin, APIView):
         query = params.get("q", "").strip()
         if query:
             digits = "".join(c for c in query if c.isdigit())
+            # Each text column has a trigram index, so PostgreSQL combines them (BitmapOr).
             match = (
                 Q(title__icontains=query)
                 | Q(subtitle__icontains=query)
                 | Q(authors__icontains=query)
                 | Q(publisher__icontains=query)
-                | Q(genres__name_pt__icontains=query)
-                | Q(genres__name_en__icontains=query)
             )
+            # Genres (a short list) are matched first; only a matching genre adds its books.
+            genres = list(
+                Genre.objects.filter(
+                    Q(name_pt__icontains=query) | Q(name_en__icontains=query)
+                ).values_list("pk", flat=True)
+            )
+            if genres:
+                tagged = Book.genres.through.objects.filter(genre__in=genres)
+                match |= Q(pk__in=tagged.values("book_id"))
             if len(digits) >= 10:
                 match |= Q(isbn__contains=digits)
             books = books.filter(match)
         if params.get("genre", "").isdigit():
-            books = books.filter(genres__id=int(params["genre"]))
+            books = books.filter(
+                Exists(
+                    Book.genres.through.objects.filter(book=OuterRef("pk"), genre=params["genre"])
+                )
+            )
         if params.get("age_max") in {c.value for c in AgeRating}:
             limit = AgeRating.minimum_age(params["age_max"])
             allowed = [c.value for c in AgeRating if AgeRating.minimum_age(c.value) <= limit]
             books = books.filter(age_rating__in=allowed)
-        books = with_copy_counts(books.distinct())
         if params.get("available") == "1":
             # Available to borrow: a free copy, and not for reading at the library only.
-            books = books.filter(copies_available__gt=0).exclude(
+            books = books.filter(has_free_copy(book=OuterRef("pk"))).exclude(
                 rule_profile__is_active=True, rule_profile__local_only=True
             )
-        paginator = BookPagination()
+        paginator = CatalogPagination()
         page = paginator.paginate_queryset(books.order_by("title", "id"), request, view=self)
+        page = fill_page(
+            page, with_copy_counts(Book.objects.all()), ("copies_total", "copies_available")
+        )
         data = BookListSerializer(page, many=True, context={"request": request}).data
         response = paginator.get_paginated_response(data)
         response.data["library"] = {"id": library.pk, "name": library.name, "is_staff": is_staff}

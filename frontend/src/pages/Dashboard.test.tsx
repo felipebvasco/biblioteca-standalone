@@ -81,6 +81,10 @@ function report(overrides: Partial<Dashboard['summary']> = {}): Dashboard {
   }
 }
 
+function page<T>(results: T[]) {
+  return { count: results.length, next: null, previous: null, results }
+}
+
 const OVERDUE: OverdueRow[] = [
   {
     loan_id: 41,
@@ -110,7 +114,7 @@ describe('dashboard', () => {
       'GET /api/library/dashboard/?period=7d': {
         body: report({ pickups: 99 }),
       },
-      'GET /api/library/dashboard/overdue/': { body: OVERDUE },
+      'GET /api/library/dashboard/overdue/?page=1': { body: page(OVERDUE) },
     })
     renderWithProviders(<App />, { route: '/staff/dashboard' })
 
@@ -121,7 +125,9 @@ describe('dashboard', () => {
     expect(screen.getByText('R$ 342,50')).toBeInTheDocument()
     expect(screen.getByText('+12%')).toBeInTheDocument()
     expect(
-      screen.getByText('16/11/2026 – 15/12/2026 · comparado com 17/10/2026 – 15/11/2026'),
+      screen.getByText(
+        /^16\/11\/2026 – 15\/12\/2026 · comparado com 17\/10\/2026 – 15\/11\/2026 · números de .+, atualizados a cada 5 minutos$/,
+      ),
     ).toBeInTheDocument()
     expect(screen.getByText('Dom Casmurro')).toBeInTheDocument()
     expect(screen.getByText('Revista Piauí · nº 312')).toBeInTheDocument()
@@ -153,7 +159,7 @@ describe('dashboard', () => {
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: MANAGER },
       'GET /api/library/dashboard/?period=30d': { body: report() },
-      'GET /api/library/dashboard/overdue/': { body: [] },
+      'GET /api/library/dashboard/overdue/?page=1': { body: page([]) },
       'GET /api/library/dashboard/?period=custom&start=2026-10-01&end=2026-10-31': {
         body: report({ pickups: 50 }),
       },
@@ -186,7 +192,7 @@ describe('dashboard', () => {
     mockApi({
       'GET /api/auth/me/': { body: MANAGER },
       'GET /api/library/dashboard/?period=30d': { body: report() },
-      'GET /api/library/dashboard/overdue/': { body: [] },
+      'GET /api/library/dashboard/overdue/?page=1': { body: page([]) },
       'GET /api/library/dashboard/?period=custom&start=2026-10-31&end=2026-10-01': {
         status: 400,
         body: { detail: 'O início deve ser antes do fim.' },
@@ -214,7 +220,7 @@ describe('dashboard', () => {
       'GET /api/library/dashboard/?period=30d': {
         body: report({ active_loans: 1234 }),
       },
-      'GET /api/library/dashboard/overdue/': { body: [] },
+      'GET /api/library/dashboard/overdue/?page=1': { body: page([]) },
     })
     renderWithProviders(<App />, { route: '/staff/dashboard' })
     // Owners open it too; numbers use the language's separators.
@@ -231,7 +237,7 @@ describe('dashboard', () => {
     mockApi({
       'GET /api/auth/me/': { body: MANAGER },
       'GET /api/library/dashboard/?period=30d': { status: 500, body: {} },
-      'GET /api/library/dashboard/overdue/': {
+      'GET /api/library/dashboard/overdue/?page=1': {
         status: 403,
         body: { detail: 'Você não tem permissão para executar essa ação.' },
       },
@@ -251,7 +257,7 @@ describe('dashboard', () => {
         status: 400,
         body: { detail: 'A data de fim não pode estar no futuro.' },
       },
-      'GET /api/library/dashboard/overdue/': { body: [] },
+      'GET /api/library/dashboard/overdue/?page=1': { body: page([]) },
     })
     renderWithProviders(<App />, { route: '/staff/dashboard' })
     expect(await screen.findByText('A data de fim não pode estar no futuro.')).toBeInTheDocument()

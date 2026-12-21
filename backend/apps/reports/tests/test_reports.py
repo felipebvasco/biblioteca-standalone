@@ -263,7 +263,7 @@ def test_previous_period_members_are_counted(library, manager, member) -> None:
 
 def test_overdue_rows_show_name_and_card_but_never_cpf(library, manager, member, history) -> None:
     card = cards.ensure_card(member, library)
-    data = client_for(manager).get(reverse("dashboard-overdue")).json()
+    data = client_for(manager).get(reverse("dashboard-overdue")).json()["results"]
     (row,) = data
     assert row["member_name"] == member.full_name
     assert row["card_number"] == card.display_number
@@ -275,7 +275,7 @@ def test_overdue_rows_show_name_and_card_but_never_cpf(library, manager, member,
 
 def test_no_personal_data_view_is_logged_without_overdue_items(library, manager) -> None:
     response = client_for(manager).get(reverse("dashboard-overdue"))
-    assert response.json() == []
+    assert response.json()["results"] == []
     assert not AuditEvent.objects.filter(action=Action.PERSONAL_DATA_VIEWED).exists()
 
 
@@ -300,7 +300,7 @@ def test_overdue_list_query_count_does_not_grow_per_loan(
         )
     url = reverse("dashboard-overdue")
     with django_assert_max_num_queries(12):
-        assert len(client_for(manager).get(url).json()) == 10
+        assert len(client_for(manager).get(url).json()["results"]) == 10
 
 
 def test_day_boundaries_follow_sao_paulo_time(library, manager, member, book) -> None:

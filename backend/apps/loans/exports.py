@@ -15,6 +15,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
+from apps.catalog.models import issue_label
 from apps.core.pdf import INK, data_table, library_accent, library_title
 from apps.core.spreadsheet import csv_safe
 from apps.libraries.models import LibraryCard
@@ -40,38 +41,63 @@ def _date(value) -> str:
     return formats.date_format(value, "SHORT_DATE_FORMAT") if value else ""
 
 
+# What export_rows reads of each loan: plain values, not model instances (an export has
+# tens of thousands of rows).
+EXPORT_VALUES = (
+    "member_id",
+    "member__full_name",
+    "status",
+    "hold_until",
+    "due_date",
+    "picked_up_at",
+    "copy__registration_number",
+    "copy__book_id",
+    "copy__book__title",
+    "copy__issue__number",
+    "copy__issue__magazine__title",
+)
+
+
 def export_rows(loans, library) -> list[list[str]]:
+    """`loans`: dicts with EXPORT_VALUES (loans.values(*EXPORT_VALUES))."""
     loans = list(loans)
     cards = dict(
         LibraryCard.objects.filter(
             library=library,
             revoked_at__isnull=True,
-            user_id__in={loan.member_id for loan in loans},
+            user_id__in={loan["member_id"] for loan in loans},
         ).values_list("user_id", "number")
     )
     today = timezone.localdate()
+    labels = {status: str(status.label) for status in LoanStatus}
+    dates: dict = {}
+
+    def day(value) -> str:  # few distinct dates: format each once
+        if value not in dates:
+            dates[value] = _date(value)
+        return dates[value]
+
     rows = []
     for loan in loans:
-        copy = loan.copy
-        item = (
-            copy.book.title if copy.book_id else f"{copy.issue.magazine.title} · {copy.issue.label}"
-        )
-        number = cards.get(loan.member_id, "")
-        requested = loan.status == LoanStatus.REQUESTED
-        late = (
-            (today - loan.due_date).days
-            if loan.status == LoanStatus.ACTIVE and loan.due_date and loan.due_date < today
-            else 0
-        )
+        if loan["copy__book_id"]:
+            item = loan["copy__book__title"]
+        else:
+            label = issue_label(loan["copy__issue__number"])
+            item = f"{loan['copy__issue__magazine__title']} · {label}"
+        number = cards.get(loan["member_id"], "")
+        status, due = loan["status"], loan["due_date"]
+        requested = status == LoanStatus.REQUESTED
+        late = (today - due).days if status == LoanStatus.ACTIVE and due and due < today else 0
+        picked = loan["picked_up_at"]
         rows.append(
             [
-                loan.member.full_name,
+                loan["member__full_name"],
                 f"{number[:4]} {number[4:]}" if number else "",
                 item,
-                str(copy.registration_number).zfill(6),
-                str(LoanStatus(loan.status).label),
-                "" if requested else _date(timezone.localdate(loan.picked_up_at)),
-                _date(loan.hold_until if requested else loan.due_date),
+                str(loan["copy__registration_number"]).zfill(6),
+                labels[status],
+                "" if requested or picked is None else day(timezone.localdate(picked)),
+                day(loan["hold_until"] if requested else due),
                 str(late) if late else "",
             ]
         )

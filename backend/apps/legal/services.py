@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Exists, Max, OuterRef
 from django.http import HttpRequest
 
 from apps.audit.log import client_ip, record
@@ -8,20 +8,28 @@ from apps.audit.models import Action
 from .models import Consent, DocumentKind, LegalDocument
 
 
+def _latest_per_kind():
+    """The latest version of each kind, in one query (DISTINCT ON kind)."""
+    return LegalDocument.objects.order_by("kind", "-version").distinct("kind")
+
+
+def _in_kind_order(documents) -> list[LegalDocument]:
+    order = {kind: n for n, kind in enumerate(DocumentKind.values)}
+    return sorted(documents, key=lambda doc: order.get(doc.kind, len(order)))
+
+
 def current_documents() -> list[LegalDocument]:
-    """The latest version of each document kind that has been published."""
-    documents = []
-    for kind in DocumentKind.values:
-        latest = LegalDocument.objects.filter(kind=kind).order_by("-version").first()
-        if latest is not None:
-            documents.append(latest)
-    return documents
+    """The latest version of each document kind that has been published (Terms first)."""
+    return _in_kind_order(_latest_per_kind())
 
 
 def pending_documents(user) -> list[LegalDocument]:
-    """Current documents the user has not accepted yet."""
-    accepted = set(Consent.objects.filter(user=user).values_list("document_id", flat=True))
-    return [doc for doc in current_documents() if doc.pk not in accepted]
+    """Current documents the user has not accepted yet. One query: the consent middleware
+    asks on every API request of a logged-in person."""
+    latest = _latest_per_kind().annotate(
+        accepted=Exists(Consent.objects.filter(user=user, document=OuterRef("pk")))
+    )
+    return _in_kind_order(doc for doc in latest if not doc.accepted)
 
 
 def accepted_earlier_version(user, document: LegalDocument) -> bool:

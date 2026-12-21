@@ -4,6 +4,7 @@ the library's general rule (LoanSettings)."""
 from dataclasses import dataclass
 
 from apps.catalog.models import Book, Issue, Magazine
+from apps.core.request_cache import remember
 
 from .models import Loan, LoanRuleProfile, LoanSettings
 
@@ -17,8 +18,13 @@ class Rules:
 
 
 def general_rules(library) -> LoanSettings:
-    rules, _created = LoanSettings.objects.get_or_create(library=library)
-    return rules
+    """The library's general rule (a Library or its id), read once per request."""
+    library_id = getattr(library, "pk", library)
+
+    def read() -> LoanSettings:
+        return LoanSettings.objects.get_or_create(library_id=library_id)[0]
+
+    return remember(("loan_settings", library_id), read)
 
 
 def profile_of(item: Book | Magazine | Issue) -> LoanRuleProfile | None:
@@ -40,7 +46,7 @@ def merge(profile: LoanRuleProfile | None, general: LoanSettings) -> Rules:
 
 def rules_for(item: Book | Magazine | Issue, general: LoanSettings | None = None) -> Rules:
     record = item.magazine if isinstance(item, Issue) else item
-    return merge(profile_of(item), general or general_rules(record.library))
+    return merge(profile_of(item), general or general_rules(record.library_id))
 
 
 def loan_rules(loan: Loan, general: LoanSettings | None = None) -> Rules:

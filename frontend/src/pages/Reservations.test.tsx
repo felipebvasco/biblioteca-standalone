@@ -200,8 +200,12 @@ describe('waiting lines', () => {
           staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
         },
       },
-      'GET /api/library/queues/': {
-        body: [
+      'GET /api/library/queues/?page=1': {
+        body: {
+          count: 2,
+          next: null,
+          previous: null,
+          results: [
           {
             item: ITEM,
             waiting: 2,
@@ -223,7 +227,8 @@ describe('waiting lines', () => {
             copies: { total: 1, free: 1, on_loan: 0, awaiting_pickup: 0, unavailable: 0 },
             next_due: null,
           },
-        ],
+          ],
+        },
       },
       'GET /api/library/issues/11/queue/': {
         body: [

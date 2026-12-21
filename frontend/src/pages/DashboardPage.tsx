@@ -10,6 +10,7 @@ import {
   Chip,
   Group,
   Loader,
+  Pagination,
   SegmentedControl,
   SimpleGrid,
   Stack,
@@ -121,10 +122,14 @@ export function DashboardPage() {
   const data = fresh?.report ?? null
   const error = fresh?.error ?? null
   // Not tied to the period: loaded once, so changing the period logs no extra data views.
-  const { data: overdue, error: overdueError } = useApiData(
-    () => reportsApi.overdue(),
-    'library',
+  // 50 per page; each page opened is logged as a personal-data view.
+  const [overduePage, setOverduePage] = useState(1)
+  const { data: overdueData, error: overdueError } = useApiData(
+    () => reportsApi.overdue(overduePage),
+    `library|${overduePage}`,
   )
+  const overdue = overdueData?.results ?? null
+  const overduePages = overdueData ? Math.max(1, Math.ceil(overdueData.count / 50)) : 1
 
   function pickPreset(value: string) {
     const key = value as PeriodKey
@@ -238,6 +243,12 @@ export function DashboardPage() {
               pstart: fullDate(data.period.previous_start, language),
               pend: fullDate(data.period.previous_end, language),
             })}
+            {data.generated_at &&
+              ` · ${t('dashboard.generatedAt', {
+                time: new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(
+                  new Date(data.generated_at),
+                ),
+              })}`}
           </Text>
         )}
       </Stack>
@@ -486,6 +497,11 @@ export function DashboardPage() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+        )}
+        {overduePages > 1 && (
+          <Group justify="center" mt="sm">
+            <Pagination value={overduePage} onChange={setOverduePage} total={overduePages} />
+          </Group>
         )}
         <Text fz="xs" c="dimmed" mt="sm">
           {t('dashboard.privacyNote')}

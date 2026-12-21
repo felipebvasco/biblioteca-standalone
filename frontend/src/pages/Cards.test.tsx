@@ -109,7 +109,7 @@ describe('library cards', () => {
     let number = '2291 4060'
     mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/library/circulation/': { body: { pickups: [], overdue: [] } },
+      'GET /api/library/circulation/': { body: { pickups: [], overdue: [], totals: { pickups: 0, overdue: 0 } } },
       'GET /api/library/circulation/members/?q=22914060': {
         body: [{ id: 5, full_name: 'Carla Teste', cpf: '01311054693', card_match: true }],
       },

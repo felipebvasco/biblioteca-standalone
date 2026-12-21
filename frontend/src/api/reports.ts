@@ -1,3 +1,4 @@
+import type { Page } from './catalog'
 import { api } from './client'
 import type { LoanFilter } from './loans'
 
@@ -40,6 +41,7 @@ export interface Dashboard {
     previous_end: string
     bucket: 'day' | 'week' | 'month'
   }
+  /** When the numbers were taken: the server keeps them for 5 minutes per period. */
   generated_at: string
   summary: {
     active_loans: number
@@ -84,7 +86,7 @@ export const reportsApi = {
   dashboard: (choice: PeriodChoice) =>
     api<Dashboard>(`${lib}/dashboard/?${periodParams(choice)}`),
   /** Member names: loaded once per visit, and logged as a personal-data view. */
-  overdue: () => api<OverdueRow[]>(`${lib}/dashboard/overdue/`),
+  overdue: (page = 1) => api<Page<OverdueRow>>(`${lib}/dashboard/overdue/?page=${page}`),
   /** Downloads go through a plain link (the session cookie authenticates it). */
   dashboardExportUrl: (choice: PeriodChoice, kind: 'pdf' | 'xlsx') => {
     const params = periodParams(choice)

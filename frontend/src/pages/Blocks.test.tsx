@@ -40,7 +40,7 @@ describe('member blocks', () => {
     let block: typeof BLOCK | null = null
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: WORKER },
-      'GET /api/library/circulation/': { body: { pickups: [], overdue: [] } },
+      'GET /api/library/circulation/': { body: { pickups: [], overdue: [], totals: { pickups: 0, overdue: 0 } } },
       'GET /api/library/circulation/members/?q=Carla': { body: [CARLA] },
       'GET /api/library/circulation/members/5/': () => ({ body: panel(block) }),
       'POST /api/library/members/5/block/': () => {

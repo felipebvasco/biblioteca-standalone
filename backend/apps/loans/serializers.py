@@ -76,6 +76,43 @@ def item_dict(book, issue) -> dict:
     }
 
 
+def _items_with_a_line(loans) -> tuple[set[int], set[int]]:
+    """(book ids, issue ids) with someone waiting, for these loans: one query in all."""
+    from django.db.models import Q
+
+    from .models import ReservationStatus
+
+    books = {loan.copy.book_id for loan in loans if loan.copy.book_id}
+    issues = {loan.copy.issue_id for loan in loans if loan.copy.issue_id}
+    if not (books or issues):
+        return set(), set()
+    rows = (
+        Reservation.objects.filter(status=ReservationStatus.WAITING)
+        .filter(Q(book_id__in=books) | Q(issue_id__in=issues))
+        .order_by()
+        .values_list("book_id", "issue_id")
+        .distinct()
+    )
+    with_line = list(rows)
+    return {b for b, _ in with_line if b}, {i for _, i in with_line if i}
+
+
+class LoanListSerializer(serializers.ListSerializer):
+    """Reads what every row needs once for the whole list (no query per loan)."""
+
+    def to_representation(self, data):
+        loans = list(data.all() if hasattr(data, "all") else data)
+        active = [loan for loan in loans if loan.status == LoanStatus.ACTIVE]
+        self.context["_lines"] = _items_with_a_line(active)
+        if active:
+            # Late fees and renewals need the library's general rule: read it once now
+            # (kept for the request), not depending on which rows happen to need it.
+            from .rules import general_rules
+
+            general_rules(active[0].library_id)
+        return super().to_representation(loans)
+
+
 class LoanSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     status_display = serializers.SerializerMethodField()
@@ -91,6 +128,7 @@ class LoanSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Loan
+        list_serializer_class = LoanListSerializer
         fields = [
             "id",
             "status",
@@ -154,6 +192,10 @@ class LoanSerializer(serializers.ModelSerializer):
     def get_someone_waiting(self, loan: Loan) -> bool:
         if loan.status != LoanStatus.ACTIVE:
             return False
+        lines = self.context.get("_lines")
+        if lines is not None:
+            books, issues = lines
+            return loan.copy.book_id in books if loan.copy.book_id else loan.copy.issue_id in issues
         from .services import item_of_copy, waiting_line
 
         return waiting_line(item_of_copy(loan.copy)).exists()
@@ -197,6 +239,45 @@ class CheckSerializer(serializers.Serializer):
     )
 
 
+def _positions(reservations) -> dict[int, int]:
+    """Place in line of these waiting reservations, in one query (window function)."""
+    from django.db.models import F, Q, Window
+    from django.db.models.functions import RowNumber
+
+    from .models import ReservationStatus
+
+    books = {r.book_id for r in reservations if r.book_id}
+    issues = {r.issue_id for r in reservations if r.issue_id}
+    if not (books or issues):
+        return {}
+    ranked = (
+        Reservation.objects.filter(status=ReservationStatus.WAITING)
+        .filter(Q(book_id__in=books) | Q(issue_id__in=issues))
+        .annotate(
+            place=Window(
+                RowNumber(),
+                partition_by=[F("book_id"), F("issue_id")],
+                order_by=[F("created_at").asc(), F("id").asc()],
+            )
+        )
+        .values_list("id", "place")
+    )
+    return dict(ranked)
+
+
+class ReservationListSerializer(serializers.ListSerializer):
+    """Places in line for the whole list in one query; each member's borrowing checks once."""
+
+    def to_representation(self, data):
+        from .models import ReservationStatus
+
+        reservations = list(data.all() if hasattr(data, "all") else data)
+        waiting = [r for r in reservations if r.status == ReservationStatus.WAITING]
+        self.context["_positions"] = _positions(waiting)
+        self.context.setdefault("_member_checks", {})
+        return super().to_representation(reservations)
+
+
 class ReservationSerializer(serializers.ModelSerializer):
     library = serializers.SerializerMethodField()
     item = serializers.SerializerMethodField()
@@ -205,6 +286,7 @@ class ReservationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Reservation
+        list_serializer_class = ReservationListSerializer
         fields = ["id", "status", "library", "item", "created_at", "position", "blocked"]
 
     def get_library(self, reservation: Reservation) -> dict:
@@ -214,6 +296,9 @@ class ReservationSerializer(serializers.ModelSerializer):
         return item_dict(reservation.book, reservation.issue)
 
     def get_position(self, reservation: Reservation) -> int:
+        known = self.context.get("_positions", {}).get(reservation.id)
+        if known is not None:
+            return known
         from .services import position_in_line
 
         return position_in_line(reservation)
@@ -222,7 +307,9 @@ class ReservationSerializer(serializers.ModelSerializer):
         """Why the person would be skipped if a copy came back now (keeps their place)."""
         from .services import borrow_block
 
-        block = borrow_block(reservation.member, reservation.item)
+        block = borrow_block(
+            reservation.member, reservation.item, member_checks=self.context.get("_member_checks")
+        )
         return {"code": block.code, "message": str(block.message)} if block else None
 
 
@@ -241,17 +328,16 @@ RESERVATION_RELATED = [
     "library__loan_settings",
     "member",
     "book__library",
+    "book__rule_profile",
     "issue__magazine__library",
+    "issue__magazine__rule_profile",
 ]
 
 LOAN_RELATED = [
     "reservation",
     "fine",
-    "copy__book",
-    "copy__issue__magazine",
-    "copy__library__loan_settings",
-    "library__loan_settings",
+    "copy__book__rule_profile",
+    "copy__issue__magazine__rule_profile",
+    "library",
     "member",
-    "copy__book",
-    "copy__issue__magazine",
 ]

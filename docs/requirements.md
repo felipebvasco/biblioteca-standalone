@@ -31,7 +31,7 @@ Brazilian data standards throughout.
   - **Deletion** (in **Meu perfil**, with the password) is blocked while the person has items on loan, unpaid or unconfirmed fines, or a staff role. Otherwise the account is deactivated at once: requests and line places are cancelled, the membership ends, every session is logged out and an email gives the date. Logging in within **30 days** cancels it (the membership comes back). After that, the daily `anonymize_deleted_accounts` command (03:30) anonymizes the account: name, CPF and email become placeholders; birth date, phone, address, photo, guardian and notices are erased; the card is revoked. Loans, fines and consents stay, no longer identifying anyone, for history and statistics; audit events keep their 1-year retention. A deliberate exception to soft delete.
 - **Adolescents (15–17):** registration requires worker approval and guardian data (§4.3), processed in the adolescent's best interest (LGPD Art. 14).
 - **Accountability:** an audit log records who did what and when (§3.3).
-- **Soft delete only:** records are deactivated (hidden), never physically deleted, so accidental deletions can be undone. The exceptions are the audit log retention cleanup (§3.3), guardian data at 18 (§4.3) and the anonymization of deleted accounts (above).
+- **Soft delete only:** records are deactivated (hidden), never physically deleted, so accidental deletions can be undone. The exceptions are the audit log retention cleanup (§3.3), guardian data at 18 (§4.3), the anonymization of deleted accounts (above) and the removal of load-test data (`seed_mass --remove`, §8.1: only rows it created or that belong to the people and items it created).
 - **Controller:** the library is the data controller (*controlador*). Its **privacy policy** and **data protection officer (encarregado)** are set by the owners in the app (§2.1.1, §7.3).
 - **Outside services are listed and switchable:** the installation only talks to the services listed in **Administração › Integrações** (ISBN and CEP lookups, national holidays) and to the library's own SMTP server. The lookups are **on by default** (the wizard shows them) and each can be turned off (§3.2.5).
 - **Security:** passwords hashed with a strong algorithm, HTTPS in production, secure session cookies, CSRF protection, no secrets in the repository.
@@ -105,7 +105,9 @@ Identidade visual (§7.4).
 - Login with **CPF + password**.
 - **Email confirmation** is required before a visitor's first login.
 - **Password reset** by email link.
-- **Brute-force protection:** 5 wrong passwords lock that CPF for 15 minutes.
+- **Brute-force protection:** 5 wrong passwords lock that CPF for 15 minutes. Logins are also limited per
+  client IP address (30 a minute by default, `LOGIN_RATE_PER_IP` in `.env`, to raise for a school network where
+  everyone shares one public address), counted across all the server's processes.
 - **Staff sessions** end after **30 minutes of inactivity**. This applies whenever the account holds any
   staff role, even while acting as a member, and "Remember me" is ignored for them.
 - **Visitors** can tick **"Remember me"** to stay logged in for 2 weeks; otherwise the session ends when the browser closes.
@@ -121,7 +123,8 @@ Identidade visual (§7.4).
 ### 3.2.4 Installation and setup wizard
 
 - The owner downloads a release, copies `.env.example` to `.env`, fills in **infrastructure only** (database
-  password, secret key, domain, HTTPS email) and runs `docker compose up`. Nothing else is configured in files.
+  password, secret key, domain, HTTPS email; optionally the per-IP login limit `LOGIN_RATE_PER_IP`, §3.2.2, which
+  depends on the network in front of the server) and runs `docker compose up`. Nothing else is configured in files.
 - **First access** opens the **setup wizard** (`/setup`) while the installation has no owner; every other page
   redirects to it, and the API refuses everything except the wizard and health check. To stop a stranger from
   claiming a freshly started server, the wizard asks for a **one-time setup code** printed in the backend log
@@ -167,7 +170,7 @@ Every create, update, deactivate and reactivate action, plus sensitive reads, re
 
 - Each event stores the actor, action, target record, IP address, browser (user agent) and non-sensitive details (e.g. a role change's before/after). Passwords and tokens are never logged.
 - Recorded today: logins, failed logins (with the attempted CPF), lockouts, logouts, registration, email verification, password reset requests and changes, terms accepted, legal documents published, setup completed, Administração changes, staff added/updated/sent a password link, memberships started and ended, report and list exports (`reports.exported`), opening the audit log (`audit.viewed`). Reads of members' personal data are recorded on the Approvals, Membros, Empréstimos and Balcão screens, an item's waiting line, every Multas list, the card view and the dashboard's overdue list, each time with the ids of the people listed (and only when the list is not empty). The same list shown again to the same person within a minute (a reload, the tab coming back into focus) is recorded once.
-- **Append-only:** the application never edits or deletes events. They are visible read-only in the Django admin and in the app's **Auditoria** pages (§7.2).
+- **Append-only:** the application never edits or deletes events (apart from the retention cleanup and `seed_mass --remove`, which deletes the events of seeded people and data only). They are visible read-only in the Django admin and in the app's **Auditoria** pages (§7.2).
 - **Retention: 1 year**, then deleted by the daily `prune_audit_log` command. The Marco Civil da Internet (Law 12,965/2014, Art. 15) requires keeping access records for at least 6 months.
 - Behind a reverse proxy in production, the proxy must pass the real client IP so access records are accurate.
 
@@ -230,6 +233,9 @@ Members edit their **own** personal data; staff cannot edit it.
 
 ### 4.4 Features
 
+- **Catalog lists** (books, magazines) show 24 per page and count up to 2,400 results; past that the screen asks
+  for a narrower search or a filter. The count of a given search is kept for up to a minute (the titles and
+  their free copies are always current).
 - **Public catalog** (Administração, owners; on by default): anyone can browse the catalog, the library page (hours, holidays, DPO) and item pages without logging in. When turned off, browsing needs a login. Requesting, reserving and everything personal always need a logged-in member.
 - The catalog has two sides, **Livros | Revistas**, each listing only its own type. Search by title, author, publisher, ISBN/ISSN, cover headline and genre; filter by genre, age rating and "available now". A magazine's page lists its issues, newest first, each with its availability; loans are per issue.
 - **Book page:** full details plus the number of copies available.
@@ -265,17 +271,19 @@ Members edit their **own** personal data; staff cannot edit it.
 - Optional **replacement value** (R$) per book or magazine (one value for all its issues), the base for late, damage and loss fees; empty uses the library's default (§6.3).
 - **Covers** are downloaded once and stored by the installation, never loaded from third-party servers in visitors' browsers (their IPs would leak). Staff can upload their own photo; every image is re-encoded (JPEG, max. 600×900), which also strips metadata such as GPS location.
 - **Copies:** each gets a **registration number** (*número de tombo*) assigned automatically, **in sequence without gaps** (000001, 000002…), one sequence for books and magazines alike, plus condition, acquisition (purchase, donation, other) and date.
-- **Circulation desk (Balcão):** requests waiting for pickup and overdue loans; find a member by name or CPF (their open loans and requests) or a copy by registration number; confirm pickups, cancel requests and register returns with on-screen buttons (no barcode scanner). Opening a member's panel is recorded as a personal-data view.
+- **Circulation desk (Balcão):** requests waiting for pickup and overdue loans (the 30 most urgent of each, with
+  the totals and a link to Empréstimos, which lists them all); find a member by name or CPF (their open loans and requests) or a copy by registration number; confirm pickups, cancel requests and register returns with on-screen buttons (no barcode scanner). Opening a member's panel is recorded as a personal-data view.
 - **Empréstimos page:** every open loan and request of the library in one table, most urgent first (by due date, or pickup deadline for requests), with filters (all, on loan, waiting for pickup, due within 2 days, overdue) and their counts, search by member, CPF, title or registration number, and the pickup/return buttons in each row. **Exportar CSV / Exportar PDF** download the list with the filter and search on screen (all staff roles): member name and card number, item, registration number, status, pickup date, due date (or pick-up-by date) and days late; never CPF or contact data. The CSV uses ";" and UTF-8 so Excel in Portuguese opens it directly, and text that looks like a formula is stored as text. Each export is recorded in the audit log (filter and member ids; the search text is not logged, as it may hold part of a CPF).
 - **Condition check at every pickup and return:** the form starts with the last condition found; each copy keeps a **condition history** (registration, each pickup and return, staff changes) showing when it changed, who recorded it and on whose loan.
 - **Cannot renew loans on behalf of members.**
-- **Filas page:** every book and magazine issue with people waiting, in one list, longest wait first, with search. Each shows how many are waiting, since when, its copies (free, on loan, waiting for pickup, unavailable) and the next expected return. Clicking one opens its line in a pop-up (full screen on phones).
+- **Filas page:** every book and magazine issue with people waiting, longest wait first, 50 per page, with search. Each shows how many are waiting, since when, its copies (free, on loan, waiting for pickup, unavailable) and the next expected return. Clicking one opens its line in a pop-up (full screen on phones).
 - See the **whole waiting line** of a book or issue (in order, with who can't take a copy right now and why) and remove someone from it. A copy set aside from a line is picked up like any other request; staff see no difference.
 - **Blocking members** from their Balcão panel (see §6.4).
-- **Membros page** (all staff roles): every active member with search by name or CPF, and filter chips with counts:
+- **Membros page** (all staff roles): every active member with search by name or CPF, and filter chips with counts
+  (the counts are kept for up to a minute; the rows are always current):
   - **Todos**, **Ativos** (a loan picked up within the chosen period), **Inativos** (none in that period), **Atrasados**, **Multas em aberto** (unpaid or awaiting confirmation), **Bloqueados** and **Menores**.
   - One box sets the period for both Ativos and Inativos: 3 months by default, or 6 or 12.
-  - Sortable columns: all-time loans and reservations, last loan and member since.
+  - Sortable columns: all-time loans (picked up) and reservations (places taken in a waiting line), last loan and member since. These totals are kept on the membership as loans and lines happen; `manage.py rebuild_member_totals` recounts them after data was loaded outside the app.
   - Clicking a name opens the Balcão panel in a pop-up.
   - Viewing a page of members is recorded in the audit log as a personal-data view.
 - **Fines at the desk:** the member's panel in the Balcão lists their unsettled fines, with **Registrar pagamento** (cash, Pix or card), **Confirmar pagamento** for simulated online payments, and **Perdoar** (waive, with a required reason kept in the audit log). No partial payments.
@@ -357,15 +365,18 @@ Workers **cannot** see the dashboard or reports.
 - **Cards:** active loans now, overdue now (share of active), pickups in the period, fine revenue (with the amount outstanding now and the amount waived in the period), new members; each with its change against the previous period.
 - **Charts** (per day up to a month, per week up to a quarter, per month beyond): pickups (this period and the previous one, lined up step by step from each period's start), fines received at the counter (cash, Pix, card) and confirmed online, new members (adults and ages 15–17). Revenue counts when the money is confirmed, never a pending online payment.
 - **Most borrowed:** top 10, all items, books only or magazine issues only.
-- **Overdue now:** member name, card number, item and registration number, due date, days late and fine so far; never CPF or contact data. It is loaded separately from the numbers and once per visit, and opening it is recorded as a personal-data view when it lists anyone. If it fails to load it shows its own error, apart from the numbers; while a period loads or after it fails, the old numbers are hidden and the exports are disabled.
+- **Overdue now:** member name, card number, item and registration number, due date, days late and fine so far; never CPF or contact data. 50 per page. It is loaded separately from the numbers and once per visit (and per page turned), and each page opened is recorded as a personal-data view when it lists anyone. If it fails to load it shows its own error, apart from the numbers; while a period loads or after it fails, the old numbers are hidden and the exports are disabled.
+- **The numbers are kept for 5 minutes** per period (about 25 sums over up to a million loans): the screen says
+  when they were taken ("números de 14:05, atualizados a cada 5 minutos"), the same for everyone who opens it
+  in that time. The overdue list is always current.
 - **Exportar PDF** (summary, top 10, revenue by payment method, overdue list; for printing) and **Exportar Excel** (one sheet per topic, with real numbers, dates and R$ formats), in the person's language. Both carry the LGPD notice that they contain personal data (at the end of the PDF and of the Excel summary sheet), and every download is recorded in the audit log (`reports.exported`, with format, period and member ids).
 - A member counts as new on the day their membership started (approval day for ages 15–17).
 
 ### 7.2 Audit log (Auditoria)
 
-- **Auditoria** in the menu of owners and managers (not workers): the library's events, newest first, 50 per page, kept for 1 year. **No export**: the log can only be viewed in the app.
+- **Auditoria** in the menu of owners and managers (not workers): the library's events, newest first, 50 per page, kept for 1 year. **No export**: the log can only be viewed in the app. The count stops at 10,000 ("more than 10,000 records: use the filters"), since a year of a large library holds a million events, and is kept for up to a minute (new events appear at once). No other count, money total or menu badge is cached.
 - **Filters:** from/to dates (São Paulo days), category (loans and waiting lines, fines, catalog, members and staff, personal data and privacy, settings and opening hours, reports and audit; for owners only also accounts and security, and Administração), action within the category, and the person who acted (by name). The action menu offers only the actions the person may see.
-- **Each row:** date and time, who (with their current role in the library, or "Sistema" for automatic actions), the action, what it is about (book and registration number, member, fine…), a summary, and the IP. Opening a row shows every detail in words (amounts in R$, condition, days and hours, fields changed with before → after, members listed, browser and record number), in the person's language.
+- **Each row:** date and time, who (with their current role in the library, or "Sistema" for automatic actions), the action, what it is about (book and registration number, member, fine…), a summary, and the IP. Opening a row shows every detail in words (amounts in R$, condition, days and hours, fields changed with before → after, members listed, browser and record number), in the person's language. An event listing many members (an export of 20,000 loans) names the first 20 and says how many more; the record keeps them all.
 - **Owners see every event**, including account and security events (logins, failed logins, lockouts, Meu perfil changes, data downloads, account deletions), setup and Administração changes: the library is the controller and answers for them. **Managers see the library events** (the categories above, including legal documents published and DPO changes, which
 they need to handle data requests) but not account/security events nor Administração changes (the library's
 registration data, the setup, and the Administração settings).
@@ -424,14 +435,17 @@ step 3 on: steps 1 and 2 come before the tooling, and step 3 load-tests everythi
   waiting lines, 30,000 fines, 1,000,000 audit events.
 - **Load:** **200 concurrent users** (mostly members browsing and borrowing, some staff at the desk and in reports),
   run with Locust against the production setup.
-- **Targets:** p95 under **500 ms** for reads and under **1 s** for writes; no endpoint's p99 above 2 s, except
+- **Targets** (per endpoint, not only on average): p95 under **500 ms** for reads and under **1 s** for writes; no endpoint's p99 above 2 s, except
   report exports (under 10 s); error rate under 1%; no query whose count grows with the number of rows on a page
   (no N+1), checked by unit tests that assert query counts.
 - Every list is paginated; searches and filters are backed by indexes (trigram indexes for name/title search).
 - **Reference hardware:** the production compose limited to the minimum server of §8.2 (2 vCPU, 4 GB RAM via
   Docker resource limits), Locust running on the same machine outside those limits; each run records the machine
   and the limits used.
-- Results of each run are recorded in the feature's docs file.
+- Results of each run are recorded in the feature's docs file. The first measurement (step 3,
+  [003](changes/003-scalability.md), on the stand-in `compose.loadtest.yaml`) did not meet every target at 200
+  users on 2 vCPU: what was met at 100, 150 and 200 users, and the open decision about the reference server, are
+  recorded there.
 
 ### 8.2 Self-hosted deployment
 
@@ -479,7 +493,7 @@ these pull requests, in order:
 | 3 | Scalability: mass dataset (`seed_mass`), Locust scenarios, query-count tests and the fixes they show (§8.1) |
 | 4 | Setup wizard and Administração (§3.2.4, §3.2.5): settings in the database, SMTP, integrations, staff moved here |
 | 5 | Public catalog and sign-up modes (§3.2, §4.4); desk registration by staff (§4.1: minors approved in the same step, the "set your password" email, the documents accepted at first login); in desk-only mode no self-service membership (sign-up nor `POST /api/library/membership/`). The library's public data (`GET /api/library/`: name, look, contact) stays public even with the public catalog off, because the login page shows it |
-| 6 | Self-hosted deployment: production compose with HTTPS, backups, upgrades and rollback, install guide (§8.2) |
+| 6 | Self-hosted deployment: production compose with HTTPS, backups, upgrades and rollback, install guide (§8.2); the per-IP login limit sees the real client IP behind Caddy; the §8.1 load test repeated against `compose.prod.yaml` (step 3 used a stand-in, `compose.loadtest.yaml`) |
 | 7 | Import from spreadsheets (owners and managers): the collection (books by ISBN or full data, copies with registration numbers kept or assigned) and members (CSV, validated row by row with a preview and an error report; imported members accept the documents at first login and get a "set your password" email) |
 
 **Out of scope** (study project): real online payments, SMS/WhatsApp, 2FA, branches (filiais), a lawyer's review of

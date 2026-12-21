@@ -1,4 +1,5 @@
 import {
+  Anchor,
   Button,
   Card,
   Group,
@@ -15,6 +16,7 @@ import { useDebouncedValue } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 
 import { formatRegistration } from '../api/catalog'
 import { ApiError } from '../api/client'
@@ -128,30 +130,36 @@ export function CirculationPage() {
       <SimpleGrid cols={{ base: 1, md: 2 }} mt="md">
         <Stack gap="sm">
           <Title order={4}>
-            {t('circulation.pickups')} {overview && `(${overview.pickups.length})`}
+            {t('circulation.pickups')} {overview && `(${overview.totals.pickups})`}
           </Title>
           {overview === null ? (
             <Loader size="sm" />
           ) : overview.pickups.length === 0 ? (
             <Text c="dimmed">{t('circulation.noPickups')}</Text>
           ) : (
-            overview.pickups.map((loan) => (
-              <LoanRow key={loan.id} loan={loan} showMember {...rowProps} />
-            ))
+            <>
+              {overview.pickups.map((loan) => (
+                <LoanRow key={loan.id} loan={loan} showMember {...rowProps} />
+              ))}
+              <MoreInLoans shown={overview.pickups.length} total={overview.totals.pickups} />
+            </>
           )}
         </Stack>
         <Stack gap="sm">
           <Title order={4}>
-            {t('circulation.overdue')} {overview && `(${overview.overdue.length})`}
+            {t('circulation.overdue')} {overview && `(${overview.totals.overdue})`}
           </Title>
           {overview === null ? (
             <Loader size="sm" />
           ) : overview.overdue.length === 0 ? (
             <Text c="dimmed">{t('circulation.noOverdue')}</Text>
           ) : (
-            overview.overdue.map((loan) => (
-              <LoanRow key={loan.id} loan={loan} showMember {...rowProps} />
-            ))
+            <>
+              {overview.overdue.map((loan) => (
+                <LoanRow key={loan.id} loan={loan} showMember {...rowProps} />
+              ))}
+              <MoreInLoans shown={overview.overdue.length} total={overview.totals.overdue} />
+            </>
           )}
         </Stack>
       </SimpleGrid>
@@ -304,5 +312,16 @@ function CopySearch({
         )}
       </Stack>
     </Card>
+  )
+}
+
+/** The overview shows the most urgent ones; the Empréstimos page has every loan. */
+function MoreInLoans({ shown, total }: { shown: number; total: number }) {
+  const { t } = useTranslation()
+  if (total <= shown) return null
+  return (
+    <Anchor component={Link} to="/staff/loans" size="sm">
+      {t('circulation.moreInLoans', { count: total - shown })}
+    </Anchor>
   )
 }

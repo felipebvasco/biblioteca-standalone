@@ -63,6 +63,8 @@ export interface Page<T> {
   next: string | null
   previous: string | null
   results: T[]
+  /** Catalog and audit log: the count stopped at its cap (more rows exist). */
+  count_capped?: boolean
 }
 
 export interface CatalogPage extends Page<BookSummary> {

@@ -209,7 +209,7 @@ export function AuditLog({ load, loadOptions, scope }: Props) {
       {rows && (
         <>
           <Text size="sm" c="dimmed">
-            {t('audit.count', {
+            {t(rows.count_capped ? 'audit.countCapped' : 'audit.count', {
               count: rows.count,
               formatted: new Intl.NumberFormat(language).format(rows.count),
             })}

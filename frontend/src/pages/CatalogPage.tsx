@@ -174,7 +174,9 @@ export function CatalogPage() {
       ) : (
         <>
           <Text size="sm" c="dimmed">
-            {t(kind === 'books' ? 'catalog.count' : 'magazines.count', { count: data.count })}
+            {data.count_capped
+              ? t('catalog.countCapped', { count: data.count })
+              : t(kind === 'books' ? 'catalog.count' : 'magazines.count', { count: data.count })}
           </Text>
           <SimpleGrid cols={{ base: 2, xs: 3, sm: 4, lg: 6 }} spacing="lg">
             {data.kind === 'books'

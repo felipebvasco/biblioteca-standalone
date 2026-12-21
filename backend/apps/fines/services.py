@@ -38,7 +38,7 @@ def replacement_value(copy, general=None) -> Decimal:
     item = copy.book if copy.book_id else copy.issue.magazine
     if item.replacement_value is not None:
         return money(item.replacement_value)
-    return money((general or settings_for(copy.library)).default_replacement_value)
+    return money((general or settings_for(copy.library_id)).default_replacement_value)
 
 
 def late_fee(loan, on: date | None = None, general=None) -> tuple[int, Decimal]:

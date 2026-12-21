@@ -63,6 +63,11 @@ def test_lists_members_with_totals_filters_and_counts(library, worker, member, b
     make_member(minor, library)
     gone = make_person(4)
     LibraryMember.objects.create(user=gone, library=library, is_active=False)
+    # The old loan and the reservation were written directly, not through the services that
+    # keep the totals: recount them as the migration does.
+    from apps.libraries import member_totals
+
+    member_totals.rebuild()
 
     data = members(worker, library).json()
     assert data["counts"] == {
@@ -97,6 +102,9 @@ def test_lists_members_with_totals_filters_and_counts(library, worker, member, b
 def test_period_changes_who_is_active(library, worker, member, book):
     loan = borrow(worker, member, library, book)
     Loan.objects.filter(pk=loan.pk).update(picked_up_at=timezone.now() - timedelta(days=120))
+    from apps.libraries import member_totals
+
+    member_totals.rebuild()  # the pickup date was rewritten directly
     assert members(worker, library).json()["counts"]["active"] == 0
     data = members(worker, library, period=6).json()
     assert data["counts"]["active"] == 1 and data["period"] == 6
@@ -105,3 +113,37 @@ def test_period_changes_who_is_active(library, worker, member, book):
 
 def test_only_staff_see_the_members_page(library, member):
     assert members(member, library).status_code == 403
+
+
+def test_pickups_and_reservations_keep_the_member_totals(library, worker, member, book):
+    """The services update the totals the Membros page sorts by (no recount per visit)."""
+    from apps.catalog import services as catalog
+    from apps.catalog.models import Book
+    from apps.loans import services as loans
+
+    borrow(worker, member, library, book)
+    row = LibraryMember.objects.get(library=library, user=member)
+    assert row.loans_total == 1 and row.last_loan_at is not None
+
+    single = Book.objects.create(library=library, title="Único", age_rating="L")
+    catalog.add_copies(single, 1)
+    other = make_person(2)
+    make_member(other, library)
+    borrow(worker, other, library, single)
+    loans.reserve(member, single)
+    assert LibraryMember.objects.get(library=library, user=member).reservations_total == 1
+
+
+def test_rebuild_member_totals_command_repairs_totals(library, worker, member, book):
+    """Data written outside the services (an import, a partial restore) is recounted."""
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    borrow(worker, member, library, book)
+    LibraryMember.objects.filter(user=member).update(loans_total=0, last_loan_at=None)
+    out = StringIO()
+    call_command("rebuild_member_totals", stdout=out)
+    row = LibraryMember.objects.get(library=library, user=member)
+    assert row.loans_total == 1 and row.last_loan_at is not None
+    assert "memberships updated" in out.getvalue()

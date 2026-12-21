@@ -1,6 +1,8 @@
+from django.core.cache import cache
 from django.http import HttpResponse
 from django.utils.translation import gettext as _
 from rest_framework import status
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -12,7 +14,7 @@ from apps.libraries.access import MANAGEMENT_ROLES, HasLibraryRole
 from apps.libraries.views import LibraryScopedMixin
 
 from . import exports, periods
-from .services import build_report, overdue_loans
+from .services import build_report, overdue_loans, overdue_queryset
 
 CONTENT_TYPES = {
     "pdf": "application/pdf",
@@ -36,7 +38,12 @@ def _member_ids(rows: list[dict]) -> list[int]:
 
 
 class Dashboard(ManagementMixin, APIView):
-    """The numbers only: no member names, so nothing to log as a personal-data view."""
+    """The numbers only: no member names, so nothing to log as a personal-data view.
+
+    About 25 aggregate queries over up to a million loans: the result is kept for
+    CACHE_SECONDS per period, and the screen says when the numbers were taken."""
+
+    CACHE_SECONDS = 300
 
     def get(self, request: Request) -> Response:
         library = self.get_library()
@@ -44,7 +51,17 @@ class Dashboard(ManagementMixin, APIView):
             period = self.get_period(request)
         except periods.PeriodError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(build_report(library, period))
+        key = f"dashboard:{library.pk}:{period.start}:{period.end}"
+        key += f":{period.prev_start}:{period.prev_end}"
+        report = cache.get(key)
+        if report is None:
+            report = build_report(library, period)  # carries generated_at
+            cache.set(key, report, self.CACHE_SECONDS)
+        return Response(report)
+
+
+class OverduePagination(PageNumberPagination):
+    page_size = 50
 
 
 class DashboardOverdue(ManagementMixin, APIView):
@@ -53,7 +70,9 @@ class DashboardOverdue(ManagementMixin, APIView):
 
     def get(self, request: Request) -> Response:
         library = self.get_library()
-        rows = overdue_loans(library)
+        paginator = OverduePagination()
+        page = paginator.paginate_queryset(overdue_queryset(library), request, view=self)
+        rows = overdue_loans(library, page or [])
         if rows:
             record(
                 Action.PERSONAL_DATA_VIEWED,
@@ -62,7 +81,7 @@ class DashboardOverdue(ManagementMixin, APIView):
                 view="dashboard.overdue",
                 user_ids=_member_ids(rows),
             )
-        return Response(rows)
+        return paginator.get_paginated_response(rows)
 
 
 class DashboardExport(ManagementMixin, APIView):

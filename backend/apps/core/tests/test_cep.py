@@ -5,6 +5,9 @@ import requests
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+# Lookups are cached in the shared cache, a database table.
+pytestmark = pytest.mark.django_db
+
 
 def _response(status: int, payload: dict | None = None) -> mock.Mock:
     response = mock.Mock(status_code=status)

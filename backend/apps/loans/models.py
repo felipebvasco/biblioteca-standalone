@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -153,7 +154,28 @@ class Loan(models.Model):
         verbose_name = _("loan")
         verbose_name_plural = _("loans")
         ordering = ["-requested_at"]
-        indexes = [models.Index(fields=["library", "status"])]
+        indexes = [
+            models.Index(fields=["library", "status"]),
+            # Reports by period and "who borrowed since..." (members page).
+            models.Index(fields=["library", "picked_up_at"], name="loans_loan_pickup_idx"),
+            # A member's history and last pickup.
+            models.Index(fields=["member", "picked_up_at"], name="loans_loan_member_pickup_idx"),
+            # Most-borrowed titles of a period (from each copy).
+            models.Index(fields=["copy", "picked_up_at"], name="loans_loan_copy_pickup_idx"),
+            # The desk's lists: requests by pickup deadline, loans by due date.
+            models.Index(
+                fields=["library", "status", "hold_until", "requested_at"],
+                name="loans_loan_hold_idx",
+            ),
+            models.Index(fields=["library", "status", "due_date"], name="loans_loan_due_idx"),
+            # The Empréstimos page: open loans, most urgent first (see library_loans).
+            models.Index(
+                Coalesce("due_date", "hold_until"),
+                "id",
+                name="loans_loan_open_urgency_idx",
+                condition=models.Q(status__in=["active", "requested"]),
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.copy} - {self.member}"
