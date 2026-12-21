@@ -9,7 +9,8 @@ app and uses it only for itself. Derived from the multi-tenant
 
 > 🚧 **Status:** being adapted from the multi-tenant edition. The roadmap is in
 > [docs/requirements.md §10](docs/requirements.md#10-roadmap); each step is documented in [docs/changes/](docs/changes/).
-> Until step 2 is merged the code still behaves like the multi-tenant edition. Study project.
+> The code serves a single library (step 2); until the setup wizard (step 4) the library and its first owner are
+> created from the command line (below). Study project.
 
 ## Features
 
@@ -57,11 +58,20 @@ docker compose up --build
 During development no email really leaves your machine: confirmation and password-reset emails
 appear in Mailpit, so any made-up address works.
 
-Until the setup wizard exists (roadmap step 4), create an account with Django admin access:
+Until the setup wizard exists (roadmap step 4), create the library and its first owner from the command line
+(each installation serves exactly one library):
 
 ```bash
-docker compose exec backend python manage.py createsuperuser
+docker compose exec backend python manage.py init_library --name "Biblioteca Central" \
+  --cnpj 11222333000181 --phone 1133334444 --email contato@central.example --cep 01310100 \
+  --street "Avenida Paulista" --number 1000 --neighborhood "Bela Vista" --city "São Paulo" --state SP
+docker compose exec backend python manage.py create_owner --cpf 52998224725 \
+  --name "Maria da Silva" --email maria@example.com
 ```
+
+Migrations run when the backend starts. `create_owner` prints a link to set the password (the email also arrives in Mailpit). It is also the way back in
+if every owner loses access: it promotes an existing account or invites a new one. Django admin is for development
+only: `docker compose exec backend python manage.py createsuperuser`.
 
 CPFs are validated with their check digits. For testing, use generated numbers such as
 `529.982.247-25` or `111.444.777-35`, or any online CPF generator.
@@ -76,7 +86,10 @@ docker compose exec frontend npm test                      # frontend tests
 docker compose exec frontend npm run lint
 docker compose exec backend python manage.py axes_reset   # clear login lockouts
 docker compose exec backend python manage.py prune_audit_log  # delete audit events older than 1 year (run daily in production)
-docker compose exec backend python manage.py end_guardianships  # delete guardian data of members who turned 18 (run daily in production)
+docker compose exec backend python manage.py end_guardianships  # delete guardian data of members who turned 18 and start pending memberships of people now 18 (daily)
+docker compose exec backend python manage.py anonymize_deleted_accounts  # anonymize accounts deleted more than 30 days ago (daily)
+docker compose exec backend python manage.py init_library --help  # create the library (once; until the setup wizard)
+docker compose exec backend python manage.py create_owner --cpf <CPF>  # make someone an owner (recovery when every owner lost access)
 # (the scheduler service runs the daily jobs automatically)
 docker compose down                                        # stop (add -v to also wipe the database)
 ```

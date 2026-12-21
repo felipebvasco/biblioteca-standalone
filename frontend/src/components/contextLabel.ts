@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { AppContext } from '../auth/contexts'
 
-/** Human label for a view, e.g. "Equipe · Funcionário" or "Minha área de membro". */
+/** Human label for a view, e.g. "Área da equipe · Funcionário" or "Minha área de membro". */
 export function useContextLabel() {
   const { t } = useTranslation()
   return (context: AppContext): string => {

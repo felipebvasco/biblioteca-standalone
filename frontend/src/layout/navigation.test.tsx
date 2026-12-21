@@ -108,8 +108,10 @@ describe('role-based navigation', () => {
   it('staff who are members switch between the staff view and their member area', async () => {
     renderAs(staffUser('worker'))
     expect(await menuLinks()).toEqual(WORKER_MENU)
+    const switcher = screen.getByRole('combobox', { name: 'Acessar como' })
+    expect(switcher).toHaveValue('Área da equipe · Funcionário')
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Acessar como' }))
+    await userEvent.click(switcher)
     await userEvent.click(await screen.findByText('Minha área de membro'))
 
     expect(await menuLinks()).toEqual(MEMBER_MENU)

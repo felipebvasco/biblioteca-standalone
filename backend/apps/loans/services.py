@@ -58,7 +58,7 @@ def is_member(member, library: Library) -> bool:
 
 def _check_member_can_borrow(member, library: Library, rules: LoanSettings) -> None:
     if not is_member(member, library):
-        raise RuleViolation("not_member", _("Join this library to borrow from it."))
+        raise RuleViolation("not_member", _("Become a member to borrow from the library."))
     if overdue_loans(member, library).exists():
         raise RuleViolation(
             "overdue",
@@ -275,7 +275,7 @@ def reserve(member, item: Book | Issue) -> Reservation:
     if is_age_restricted(member, rated):
         raise RuleViolation("age_restricted", _("This item is not available for your age."))
     if not is_member(member, library):
-        raise RuleViolation("not_member", _("Join this library to borrow from it."))
+        raise RuleViolation("not_member", _("Become a member to borrow from the library."))
     if overdue_loans(member, library).exists():
         raise RuleViolation(
             "overdue",

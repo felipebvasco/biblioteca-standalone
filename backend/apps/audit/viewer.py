@@ -45,6 +45,10 @@ CATEGORIES: dict[str, tuple[str, ...]] = {
         "privacy.personal_data_viewed",
         "privacy.request_",
         "privacy.guardian_removed",
+        # The privacy policy (a legal document) and the DPO: managers handle data requests,
+        # so they see these too, although only owners make them.
+        "legal.document_published",
+        "privacy.dpo_updated",
     ),
     "settings": (
         "loans.settings_updated",
@@ -69,8 +73,6 @@ CATEGORIES: dict[str, tuple[str, ...]] = {
     "administration": (
         "library.created",
         "library.updated",
-        "legal.document_published",
-        "privacy.dpo_updated",
         "admin.",
         "setup.",
     ),

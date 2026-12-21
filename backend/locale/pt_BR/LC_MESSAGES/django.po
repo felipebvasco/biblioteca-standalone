@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: biblioteca-reassembled\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 15:22-0300\n"
+"POT-Creation-Date: 2026-12-21 15:57-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -25,7 +25,7 @@ msgstr "Endereço"
 #: apps/accounts/admin.py:32 apps/accounts/export_pdf.py:152
 #: apps/accounts/export_pdf.py:184 apps/accounts/export_pdf.py:200
 #: apps/accounts/export_pdf.py:214 apps/accounts/export_pdf.py:263
-#: apps/audit/viewer.py:609 apps/loans/exports.py:87
+#: apps/audit/viewer.py:611 apps/loans/exports.py:87
 msgid "Status"
 msgstr "Situação"
 
@@ -192,7 +192,7 @@ msgstr "Motivo da recusa"
 msgid "Staff roles"
 msgstr "Funções na equipe"
 
-#: apps/accounts/export_pdf.py:169 apps/audit/viewer.py:546
+#: apps/accounts/export_pdf.py:169 apps/audit/viewer.py:548
 msgid "Role"
 msgstr "Função"
 
@@ -226,17 +226,17 @@ msgstr "Devolvido"
 msgid "Waiting lines"
 msgstr "Filas de espera"
 
-#: apps/accounts/export_pdf.py:212 apps/audit/viewer.py:86
+#: apps/accounts/export_pdf.py:212 apps/audit/viewer.py:88
 #: apps/reports/exports.py:305
 msgid "Fines"
 msgstr "Multas"
 
 #: apps/accounts/export_pdf.py:214 apps/accounts/export_pdf.py:230
-#: apps/audit/viewer.py:522 apps/audit/viewer.py:525
+#: apps/audit/viewer.py:524 apps/audit/viewer.py:527
 msgid "Reason"
 msgstr "Motivo"
 
-#: apps/accounts/export_pdf.py:214 apps/audit/viewer.py:520
+#: apps/accounts/export_pdf.py:214 apps/audit/viewer.py:522
 #: apps/reports/exports.py:158
 msgid "Amount"
 msgstr "Valor"
@@ -269,12 +269,12 @@ msgstr "Desbloqueado em"
 msgid "Terms accepted"
 msgstr "Termos aceitos"
 
-#: apps/accounts/export_pdf.py:245 apps/audit/viewer.py:591
+#: apps/accounts/export_pdf.py:245 apps/audit/viewer.py:593
 msgid "Document"
 msgstr "Documento"
 
-#: apps/accounts/export_pdf.py:245 apps/audit/viewer.py:593
-#: apps/audit/viewer.py:611
+#: apps/accounts/export_pdf.py:245 apps/audit/viewer.py:595
+#: apps/audit/viewer.py:613
 msgid "Version"
 msgstr "Versão"
 
@@ -300,7 +300,7 @@ msgstr "Política de Privacidade"
 msgid "Data requests"
 msgstr "Pedidos sobre dados"
 
-#: apps/accounts/export_pdf.py:261 apps/audit/viewer.py:607
+#: apps/accounts/export_pdf.py:261 apps/audit/viewer.py:609
 msgid "Request"
 msgstr "Pedido"
 
@@ -971,336 +971,336 @@ msgstr "evento de auditoria"
 msgid "audit events"
 msgstr "eventos de auditoria"
 
-#: apps/audit/viewer.py:85
+#: apps/audit/viewer.py:87
 msgid "Loans and waiting lines"
 msgstr "Empréstimos e filas"
 
-#: apps/audit/viewer.py:87
+#: apps/audit/viewer.py:89
 msgid "Catalog"
 msgstr "Acervo"
 
-#: apps/audit/viewer.py:88
+#: apps/audit/viewer.py:90
 msgid "Members and staff"
 msgstr "Membros e equipe"
 
-#: apps/audit/viewer.py:89
+#: apps/audit/viewer.py:91
 msgid "Personal data and privacy"
 msgstr "Dados pessoais e privacidade"
 
-#: apps/audit/viewer.py:90
+#: apps/audit/viewer.py:92
 msgid "Settings and opening hours"
 msgstr "Configurações e horários"
 
-#: apps/audit/viewer.py:91
+#: apps/audit/viewer.py:93
 msgid "Reports and audit"
 msgstr "Relatórios e auditoria"
 
-#: apps/audit/viewer.py:92
+#: apps/audit/viewer.py:94
 msgid "Accounts and security"
 msgstr "Contas e segurança"
 
-#: apps/audit/viewer.py:93
+#: apps/audit/viewer.py:95
 msgid "Administration"
 msgstr "Administração"
 
-#: apps/audit/viewer.py:143
+#: apps/audit/viewer.py:145
 msgid "Enter valid dates."
 msgstr "Informe datas válidas."
 
-#: apps/audit/viewer.py:145
+#: apps/audit/viewer.py:147
 msgid "The start date must be on or before the end date."
 msgstr "A data de início deve ser igual ou anterior à data de fim."
 
-#: apps/audit/viewer.py:196
+#: apps/audit/viewer.py:198
 msgid "reg. no."
 msgstr "tombo"
 
-#: apps/audit/viewer.py:228 apps/audit/viewer.py:585 apps/legal/models.py:20
+#: apps/audit/viewer.py:230 apps/audit/viewer.py:587 apps/legal/models.py:20
 msgid "version"
 msgstr "versão"
 
-#: apps/audit/viewer.py:275
+#: apps/audit/viewer.py:277
 msgid "General rule"
 msgstr "Regra geral"
 
-#: apps/audit/viewer.py:345
+#: apps/audit/viewer.py:347
 msgid "yes"
 msgstr "sim"
 
-#: apps/audit/viewer.py:345
+#: apps/audit/viewer.py:347
 msgid "no"
 msgstr "não"
 
-#: apps/audit/viewer.py:431 apps/audit/viewer.py:630
+#: apps/audit/viewer.py:433 apps/audit/viewer.py:632
 msgid "closed"
 msgstr "fechada"
 
-#: apps/audit/viewer.py:437
+#: apps/audit/viewer.py:439
 msgid "Members page"
 msgstr "Página Membros"
 
-#: apps/audit/viewer.py:438
+#: apps/audit/viewer.py:440
 msgid "Approvals page"
 msgstr "Página Aprovações"
 
-#: apps/audit/viewer.py:439
+#: apps/audit/viewer.py:441
 msgid "Circulation desk: member panel"
 msgstr "Balcão: painel do membro"
 
-#: apps/audit/viewer.py:440
+#: apps/audit/viewer.py:442
 msgid "Library card"
 msgstr "Carteirinha"
 
-#: apps/audit/viewer.py:441
+#: apps/audit/viewer.py:443
 msgid "Library card (PDF)"
 msgstr "Carteirinha (PDF)"
 
-#: apps/audit/viewer.py:442
+#: apps/audit/viewer.py:444
 msgid "Dashboard: overdue now"
 msgstr "Painel: atrasados agora"
 
-#: apps/audit/viewer.py:443 apps/audit/viewer.py:567
+#: apps/audit/viewer.py:445 apps/audit/viewer.py:569
 msgid "Loans page"
 msgstr "Página Empréstimos"
 
-#: apps/audit/viewer.py:444
+#: apps/audit/viewer.py:446
 msgid "Waiting line of an item"
 msgstr "Fila de espera de um item"
 
-#: apps/audit/viewer.py:445
+#: apps/audit/viewer.py:447
 msgid "Fines page: awaiting confirmation"
 msgstr "Multas: aguardando confirmação"
 
-#: apps/audit/viewer.py:446
+#: apps/audit/viewer.py:448
 msgid "Fines page: open"
 msgstr "Multas: em aberto"
 
-#: apps/audit/viewer.py:447
+#: apps/audit/viewer.py:449
 msgid "Fines page: open for 4+ weeks (with contact details)"
 msgstr "Multas: em aberto há 4+ semanas (com contato)"
 
-#: apps/audit/viewer.py:448
+#: apps/audit/viewer.py:450
 msgid "Fines page: open for 8+ weeks (with contact details)"
 msgstr "Multas: em aberto há 8+ semanas (com contato)"
 
-#: apps/audit/viewer.py:449
+#: apps/audit/viewer.py:451
 msgid "Fines page: settled"
 msgstr "Multas: encerradas"
 
-#: apps/audit/viewer.py:450
+#: apps/audit/viewer.py:452
 msgid "LGPD panel: data requests"
 msgstr "Painel LGPD: pedidos sobre dados"
 
-#: apps/audit/viewer.py:451
+#: apps/audit/viewer.py:453
 msgid "LGPD panel: a data request"
 msgstr "Painel LGPD: um pedido sobre dados"
 
-#: apps/audit/viewer.py:458
+#: apps/audit/viewer.py:460
 msgid "(account removed)"
 msgstr "(conta removida)"
 
-#: apps/audit/viewer.py:459
+#: apps/audit/viewer.py:461
 #, python-format
 msgid "%(count)d person"
 msgid_plural "%(count)d people"
 msgstr[0] "%(count)d pessoa"
 msgstr[1] "%(count)d pessoas"
 
-#: apps/audit/viewer.py:512 apps/loans/exports.py:83
+#: apps/audit/viewer.py:514 apps/loans/exports.py:83
 #: apps/reports/exports.py:171 apps/reports/exports.py:331
 msgid "Member"
 msgstr "Membro"
 
-#: apps/audit/viewer.py:514
+#: apps/audit/viewer.py:516
 msgid "Members"
 msgstr "Membros"
 
-#: apps/audit/viewer.py:516
+#: apps/audit/viewer.py:518
 msgid "Screen"
 msgstr "Tela"
 
-#: apps/audit/viewer.py:518
+#: apps/audit/viewer.py:520
 msgid "Fines listed"
 msgstr "Multas listadas"
 
-#: apps/audit/viewer.py:528
+#: apps/audit/viewer.py:530
 msgid "Opening hours"
 msgstr "Horário de funcionamento"
 
-#: apps/audit/viewer.py:530
+#: apps/audit/viewer.py:532
 #, python-format
 msgid "%(count)d day changed"
 msgid_plural "%(count)d days changed"
 msgstr[0] "%(count)d dia alterado"
 msgstr[1] "%(count)d dias alterados"
 
-#: apps/audit/viewer.py:534
+#: apps/audit/viewer.py:536
 msgid "Requests cancelled"
 msgstr "Pedidos cancelados"
 
-#: apps/audit/viewer.py:536
+#: apps/audit/viewer.py:538
 msgid "Places in waiting lines cancelled"
 msgstr "Lugares em filas cancelados"
 
-#: apps/audit/viewer.py:538
+#: apps/audit/viewer.py:540
 msgid "Books back on the general rule"
 msgstr "Livros de volta à regra geral"
 
-#: apps/audit/viewer.py:540
+#: apps/audit/viewer.py:542
 msgid "Magazines back on the general rule"
 msgstr "Revistas de volta à regra geral"
 
-#: apps/audit/viewer.py:542 apps/reports/exports.py:158
+#: apps/audit/viewer.py:544 apps/reports/exports.py:158
 msgid "Payment method"
 msgstr "Forma de pagamento"
 
 #
-#: apps/audit/viewer.py:544
+#: apps/audit/viewer.py:546
 msgid "Condition"
 msgstr "Estado"
 
 #
 #
 #
-#: apps/audit/viewer.py:548
+#: apps/audit/viewer.py:550
 msgid "New due date"
 msgstr "Novo prazo"
 
-#: apps/audit/viewer.py:550
+#: apps/audit/viewer.py:552
 msgid "Done by"
 msgstr "Feito por"
 
-#: apps/audit/viewer.py:550
+#: apps/audit/viewer.py:552
 msgid "staff"
 msgstr "equipe"
 
-#: apps/audit/viewer.py:550
+#: apps/audit/viewer.py:552
 msgid "the member"
 msgstr "o próprio membro"
 
-#: apps/audit/viewer.py:552
+#: apps/audit/viewer.py:554
 msgid "Copies"
 msgstr "Exemplares"
 
-#: apps/audit/viewer.py:554
+#: apps/audit/viewer.py:556
 msgid "Registration numbers"
 msgstr "Tombos"
 
-#: apps/audit/viewer.py:556
+#: apps/audit/viewer.py:558
 msgid "Fields"
 msgstr "Campos"
 
-#: apps/audit/viewer.py:565
+#: apps/audit/viewer.py:567
 msgid "Loan"
 msgstr "Empréstimo"
 
-#: apps/audit/viewer.py:567
+#: apps/audit/viewer.py:569
 msgid "Report"
 msgstr "Relatório"
 
-#: apps/audit/viewer.py:567
+#: apps/audit/viewer.py:569
 msgid "Dashboard"
 msgstr "Painel"
 
-#: apps/audit/viewer.py:569
+#: apps/audit/viewer.py:571
 msgid "Format"
 msgstr "Formato"
 
-#: apps/audit/viewer.py:571
+#: apps/audit/viewer.py:573
 msgid "Filter"
 msgstr "Filtro"
 
-#: apps/audit/viewer.py:573
+#: apps/audit/viewer.py:575
 msgid "Deadlines moved"
 msgstr "Prazos movidos"
 
-#: apps/audit/viewer.py:575
+#: apps/audit/viewer.py:577
 msgid "Guardian authorized in person"
 msgstr "Responsável autorizou presencialmente"
 
-#: apps/audit/viewer.py:577
+#: apps/audit/viewer.py:579
 msgid "Consent given"
 msgstr "Consentimento dado"
 
-#: apps/audit/viewer.py:580
+#: apps/audit/viewer.py:582
 msgid "CPF typed"
 msgstr "CPF digitado"
 
-#: apps/audit/viewer.py:583
+#: apps/audit/viewer.py:585
 msgid "Documents"
 msgstr "Documentos"
 
-#: apps/audit/viewer.py:595
+#: apps/audit/viewer.py:597
 msgid "Automatic"
 msgstr "Automático"
 
-#: apps/audit/viewer.py:595
+#: apps/audit/viewer.py:597
 msgid "turned 18 while waiting for approval"
 msgstr "completou 18 anos aguardando aprovação"
 
-#: apps/audit/viewer.py:597
+#: apps/audit/viewer.py:599
 msgid "Done on the server"
 msgstr "Feito no servidor"
 
-#: apps/audit/viewer.py:597
+#: apps/audit/viewer.py:599
 msgid "command line"
 msgstr "linha de comando"
 
-#: apps/audit/viewer.py:599
+#: apps/audit/viewer.py:601
 msgid "Blocked until"
 msgstr "Bloqueado até"
 
-#: apps/audit/viewer.py:599
+#: apps/audit/viewer.py:601
 msgid "until lifted"
 msgstr "até ser desbloqueado"
 
-#: apps/audit/viewer.py:613
+#: apps/audit/viewer.py:615
 msgid "Filters"
 msgstr "Filtros"
 
-#: apps/audit/viewer.py:618
+#: apps/audit/viewer.py:620
 msgid "Card number"
 msgstr "Número da carteirinha"
 
-#: apps/audit/viewer.py:620 apps/reports/exports.py:271
+#: apps/audit/viewer.py:622 apps/reports/exports.py:271
 msgid "Period"
 msgstr "Período"
 
-#: apps/audit/viewer.py:626
+#: apps/audit/viewer.py:628
 msgid "holiday, closed"
 msgstr "feriado, fechada"
 
-#: apps/audit/viewer.py:632
+#: apps/audit/viewer.py:634
 msgid "Days"
 msgstr "Dias"
 
-#: apps/audit/viewer.py:633
+#: apps/audit/viewer.py:635
 msgid "Hours"
 msgstr "Horário"
 
-#: apps/audit/viewer.py:641
+#: apps/audit/viewer.py:643
 msgctxt "date filter"
 msgid "From"
 msgstr "De"
 
-#: apps/audit/viewer.py:642
+#: apps/audit/viewer.py:644
 msgctxt "date filter"
 msgid "To"
 msgstr "Até"
 
-#: apps/audit/viewer.py:643
+#: apps/audit/viewer.py:645
 msgid "Category"
 msgstr "Categoria"
 
-#: apps/audit/viewer.py:644
+#: apps/audit/viewer.py:646
 msgid "Action"
 msgstr "Ação"
 
-#: apps/audit/viewer.py:645
+#: apps/audit/viewer.py:647
 msgid "Person"
 msgstr "Pessoa"
 
-#: apps/audit/viewer.py:659
+#: apps/audit/viewer.py:661
 msgid "none"
 msgstr "nenhum"
 
@@ -2235,7 +2235,9 @@ msgstr "Uma biblioteca precisa ter sempre pelo menos um proprietário ativo."
 msgid ""
 "Complete your personal data (birth date, phone and address) to become a "
 "member."
-msgstr "Complete seus dados pessoais (data de nascimento, telefone e endereço) para se tornar membro."
+msgstr ""
+"Complete seus dados pessoais (data de nascimento, telefone e endereço) para "
+"se tornar membro."
 
 #: apps/libraries/services.py:146
 msgid "You are already a member."
@@ -2468,8 +2470,8 @@ msgid "This library already has a profile with this name."
 msgstr "Esta biblioteca já tem um perfil com este nome."
 
 #: apps/loans/services.py:61 apps/loans/services.py:278
-msgid "Join this library to borrow from it."
-msgstr "Entre nesta biblioteca para pegar itens emprestados."
+msgid "Become a member to borrow from the library."
+msgstr "Torne-se membro para pegar itens emprestados da biblioteca."
 
 #: apps/loans/services.py:65 apps/loans/services.py:282
 #: apps/loans/services.py:403
