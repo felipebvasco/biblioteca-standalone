@@ -196,3 +196,11 @@ doing what it should not. Its 14 findings and what was done:
 13. *`GET /api/library/` must stay public in step 5* — noted here and in §10 step 5.
 14. *Former members in the 30-day window* — §7.3 now says logging in cancels the deletion, so they write to the DPO by
     email.
+
+**Second round** (same agent, same five files): **APPROVED WITH CHANGES**, four documentation fixes, all applied:
+
+1. *Terms accepted*: they stay an account event (owners only); §7.2 no longer lists acceptances among library events.
+2. §7.2's filter list names the two owner-only categories.
+3. The CI result is recorded in the pull request (required checks "Backend (lint + tests)" and "Frontend (lint +
+   typecheck + tests + build)").
+4. This second round is recorded here and in the pull request body; §7.3 wording clarified.
