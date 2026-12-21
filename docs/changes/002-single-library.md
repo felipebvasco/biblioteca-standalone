@@ -161,8 +161,8 @@ docker compose exec backend python manage.py create_owner --cpf 52998224725 \
   (*Área da equipe* / *Minha área de membro*), route guards for `/staff/...`, *Dados da biblioteca*, *Documentos
   legais* (owners only), the library look on the login page, *Tornar-se membro* (staff-only account, minor asking
   again after a refusal), the single card (blocked, and none yet), the read-only DPO for managers.
-- `ruff check`, `ruff format --check`, `makemigrations --check` and `manage.py check` clean. CI runs both suites on
-  the pull request (required checks on `main`).
+- `ruff check`, `ruff format --check`, `makemigrations --check` and `manage.py check` clean. CI on the pull request: both
+  required checks passed on `2efa864` ([run](https://github.com/felipebvasco/biblioteca-standalone/actions/runs/50875916608)).
 
 ## Mass and load tests
 
