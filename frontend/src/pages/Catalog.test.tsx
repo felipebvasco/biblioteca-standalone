@@ -59,7 +59,8 @@ describe('catalog', () => {
     renderWithProviders(<App />, { route: '/catalog' })
     const card = await screen.findByRole('link', { name: /O Cemitério/ })
     expect(within(card).getByText('1 de 2 disponíveis')).toBeInTheDocument()
-    expect(screen.getByText('Biblioteca Central')).toBeInTheDocument()
+    // The page names the library (the header does too).
+    expect(within(screen.getByRole('main')).getByText('Biblioteca Central')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Cadastrar livro' })).toHaveAttribute(
       'href',
       '/staff/catalog/new',

@@ -26,16 +26,19 @@ def app_link(path: str = "/") -> str:
 
 
 def _brand(library) -> dict | None:
-    """The library's own header (color, logo) for emails sent on its behalf, if it set one."""
+    """The library's header for emails sent on its behalf: always its name, with its logo and
+    color when set (the Hub's dark header and terracotta button otherwise)."""
     if library is None:
         return None
     from apps.libraries.branding import accent, logo_url
 
     color = accent(library)
-    logo = logo_url(library, absolute=True)
-    if not color and not logo:
-        return None
-    return {"name": library.brand_name, "color": color or "#2b2d42", "logo": logo}
+    return {
+        "name": library.brand_name,
+        "color": color or "#2b2d42",
+        "button": color or "#a94e3c",
+        "logo": logo_url(library, absolute=True),
+    }
 
 
 def send(

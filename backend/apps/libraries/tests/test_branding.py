@@ -1,4 +1,5 @@
 from io import BytesIO
+from unittest import mock
 
 import pytest
 from django.core import mail as django_mail
@@ -7,6 +8,7 @@ from django.urls import reverse
 from PIL import Image
 from rest_framework.test import APIClient
 
+from apps.accounts.tests.factories import make_user
 from apps.audit.models import Action, AuditEvent
 from apps.audit.viewer import rows
 from apps.core import mail
@@ -376,7 +378,10 @@ def test_library_emails_use_its_header(library) -> None:
         "b@example.com", "Oi", "accounts/emails/photo_added_guardian.txt", {}, library=library
     )
     html = django_mail.outbox[-1].alternatives[0][0]
+    # No color nor logo: still the library's name, on the Hub's dark header.
     assert "background:#2b2d42" in html
+    assert ">Central</td>" in html
+    assert "Hub dos Livros: " in html  # the software's credit stays in the footer
 
 
 def test_library_email_shows_the_logo(library, manager) -> None:
@@ -495,3 +500,49 @@ def test_branding_events_are_in_the_settings_category() -> None:
         Action.LIBRARY_LOGO_REMOVED,
     ):
         assert category_of(action) == "settings"
+
+
+def test_favicon_is_made_from_the_logo(library, manager) -> None:
+    """The browser tab shows the logo on a white square, at the tab and home-screen sizes."""
+    assert APIClient().get(reverse("library-favicon")).status_code == 404  # no logo yet
+    data = upload(client_for(manager), library, image((2000, 1000))).json()
+    assert data["favicon_url"] == "/api/library/favicon.png?v=1"
+
+    for size, expected in (("32", 32), ("180", 180), ("9999", 32), ("x", 32)):
+        response = APIClient().get(f"{data['favicon_url']}&size={size}")
+        assert response.status_code == 200
+        icon = Image.open(BytesIO(response.content))
+        assert icon.format == "PNG" and icon.size == (expected, expected)
+    response = APIClient().get(data["favicon_url"])
+    assert "immutable" in response["Cache-Control"]
+    # Centre: the logo's own color; corners: transparent (the rounded white tile).
+    icon = Image.open(BytesIO(APIClient().get(f"{data['favicon_url']}&size=180").content))
+    assert icon.getpixel((90, 90))[:3] == (47, 93, 138)
+    assert icon.getpixel((0, 0))[3] == 0
+    # An old or made-up version is sent to the current one, so it never costs a drawing.
+    stale = APIClient().get("/api/library/favicon.png?v=0&size=180")
+    assert stale.status_code == 302
+    assert stale["Location"] == "/api/library/favicon.png?v=1&size=180"
+    assert stale["Cache-Control"] == "public, no-cache"
+
+
+def test_favicon_is_drawn_once_per_logo_version(library, manager) -> None:
+    url = upload(client_for(manager), library, image()).json()["favicon_url"]
+    with mock.patch.object(branding, "favicon_png", wraps=branding.favicon_png) as draw:
+        for _ in range(3):
+            assert APIClient().get(f"{url}&size=32").status_code == 200
+        assert draw.call_count == 1
+        # A new logo gets a new version, so a new icon.
+        new = upload(client_for(manager), library, image((300, 300))).json()["favicon_url"]
+        assert APIClient().get(f"{new}&size=32").status_code == 200
+        assert draw.call_count == 2
+
+
+def test_favicon_loads_before_accepting_new_terms(library, manager) -> None:
+    """The tab icon is outside the consent gate, like the logo: it shows on the consent screen."""
+    url = upload(client_for(manager), library, image()).json()["favicon_url"]
+    reader = make_user()  # logged in, never accepted the documents
+    client = APIClient()
+    client.force_login(reader)
+    assert client.get(reverse("library-membership")).json()["code"] == "consent_required"
+    assert client.get(f"{url}&size=32").status_code == 200

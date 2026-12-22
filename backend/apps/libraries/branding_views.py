@@ -1,6 +1,6 @@
 """A library's look: owners and managers edit it; anyone may fetch its logo."""
 
-from django.http import FileResponse, HttpResponse
+from django.http import FileResponse, HttpResponse, HttpResponseRedirect
 from django.utils.translation import gettext as _
 from rest_framework import status
 from rest_framework.parsers import MultiPartParser
@@ -62,6 +62,33 @@ class BrandingLogo(LibraryScopedMixin, APIView):
         branding.remove_logo(self.get_library(), request.user, request._request)
         library = Library.get_solo()
         return Response(_data(library))
+
+
+class LibraryFavicon(APIView):
+    """The browser tab icon, made from the logo (?size=32 or 180). Public, like the logo."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request: Request) -> HttpResponse:
+        library = Library.solo_or_none()
+        if library is None or not library.logo:
+            return HttpResponse(status=status.HTTP_404_NOT_FOUND)
+        try:
+            size = int(request.query_params.get("size", "32"))
+        except ValueError:
+            size = 0
+        if size not in branding.FAVICON_SIZES:
+            size = branding.FAVICON_SIZES[0]
+        if request.query_params.get("v") != str(library.logo_version):
+            # An old or made-up version: send to the current one (never drawn per request).
+            response = HttpResponseRedirect(f"{branding.favicon_url(library)}&size={size}")
+            response["Cache-Control"] = "public, no-cache"
+            return response
+        response = HttpResponse(branding.cached_favicon(library, size), content_type="image/png")
+        response["Cache-Control"] = "public, max-age=31536000, immutable"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 class LibraryLogo(APIView):

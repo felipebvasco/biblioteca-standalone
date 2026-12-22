@@ -114,7 +114,13 @@ export const LIBRARY = {
   neighborhood: 'Bela Vista',
   city: 'São Paulo',
   state: 'SP',
-  branding: { name: 'Biblioteca Central', primary_color: null, palette: null, logo_url: null },
+  branding: {
+    name: 'Biblioteca Central',
+    primary_color: null,
+    palette: null,
+    logo_url: null,
+    favicon_url: null,
+  },
   membership: { status: 'member', rejection_reason: null } as Membership,
 }
 

@@ -4,13 +4,14 @@ from django.utils.translation import gettext as _
 from .services import pending_documents
 
 # Reachable before accepting: logging in/out, reading and accepting the documents, the
-# library's public data and logo, and the person's LGPD data requests (never blocked).
+# library's public data, logo and tab icon, and the person's LGPD data requests (never blocked).
 ALLOWED_PREFIXES = (
     "/api/auth/",
     "/api/legal/",
     "/api/health/",
     "/api/cep/",
     "/api/library/logo/",
+    "/api/library/favicon.png",
     "/api/library/privacy/",
 )
 ALLOWED_PATHS = {"/api/library/"}
