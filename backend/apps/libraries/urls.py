@@ -38,6 +38,11 @@ urlpatterns = [
         name="library-logo",
     ),
     path(
+        "library/favicon.png",
+        branding_views.LibraryFavicon.as_view(),
+        name="library-favicon",
+    ),
+    path(
         "library/branding/",
         branding_views.Branding.as_view(),
         name="library-branding",

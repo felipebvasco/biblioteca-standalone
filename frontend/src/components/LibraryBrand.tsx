@@ -42,31 +42,38 @@ export function brandInitials(name: string): string {
     .join('')
 }
 
-/** Header mark for a library with a look of its own: its logo (or initials) and its name. */
+/** A library without a logo: its initials on its color (the Hub's pink without one). */
+export function LibraryInitials({ name, size = 34 }: { name: string; size?: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        flex: 'none',
+        borderRadius: size / 4,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontWeight: 800,
+        fontSize: Math.round(size * 0.38),
+        background: 'var(--mantine-color-hub-filled)',
+        color: 'var(--mantine-primary-color-contrast)',
+      }}
+    >
+      {brandInitials(name)}
+    </span>
+  )
+}
+
+/** Header mark: the library's logo (or initials) and its name. */
 export function LibraryMark({ branding }: { branding: Branding }) {
   return (
     <Group gap={10} wrap="nowrap" style={{ minWidth: 0 }}>
       {branding.logo_url ? (
         <LibraryLogo url={branding.logo_url} />
       ) : (
-        <span
-          aria-hidden="true"
-          style={{
-            width: 34,
-            height: 34,
-            flex: 'none',
-            borderRadius: 8,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontWeight: 800,
-            fontSize: 13,
-            background: 'var(--mantine-color-hub-filled)',
-            color: 'var(--mantine-primary-color-contrast)',
-          }}
-        >
-          {brandInitials(branding.name)}
-        </span>
+        <LibraryInitials name={branding.name} />
       )}
       <Text
         component="span"

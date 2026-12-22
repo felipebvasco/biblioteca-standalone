@@ -1,6 +1,6 @@
 # Hub dos Livros (self-hosted edition) — Requirements
 
-> Living document. Last updated: 2026-12-21.
+> Living document. Last updated: 2026-12-22.
 > Every requirement change must be committed as `docs: ...` so the history of decisions is preserved.
 
 ## 1. Overview
@@ -43,7 +43,7 @@ Brazilian data standards throughout.
 - **Owners publish new versions in the app** (Administração › Documentos legais), starting from the current text. A summary of changes (in both languages) is required for every version after the first.
 - **Sign-up** requires ticking "I have read and agree" with links to both documents; the versions shown are the ones recorded. People **registered at the desk** or **imported** (§10, step 7) accept the documents at their first login, like invited staff (below).
 - **After a new version is published**, at their next login (or next request) people see only the summary of changes, with a link to the full text, and must **agree or log out**: the system cannot be used under terms they have not accepted. People who never accepted any version (accounts created before consent existed, staff invited by email) are asked to read the full documents.
-- The API itself refuses requests (`consent_required`) until the current versions are accepted; only login/logout, the legal documents and public lookups stay reachable.
+- The API itself refuses requests (`consent_required`) until the current versions are accepted; only login/logout, the legal documents, public lookups and the library's public data, logo and tab icon (`GET /api/library/`, `/api/library/logo/`, `/api/library/favicon.png`) stay reachable.
 - **Optional consents** (e.g. library news) are not collected yet; when added, each will be asked separately and be revocable. Due-date and reservation notices rest on contract execution, not consent.
 
 ### 2.2 Brazilian data standards
@@ -112,7 +112,7 @@ Identidade visual (§7.4).
   staff role, even while acting as a member, and "Remember me" is ignored for them.
 - **Visitors** can tick **"Remember me"** to stay logged in for 2 weeks; otherwise the session ends when the browser closes.
 - During development, emails are caught by **Mailpit** (a local inbox); nothing is really sent.
-- **Every email** is sent as plain text plus a branded HTML version (Hub dos Livros header, or the library's own color, logo and display name when it set them (§7.4), a button to the app, the library's name, phone and email in the footer), in the recipient's language: the one saved in **Preferências** (set from the sign-up language and whenever the person switches language while logged in), pt-BR otherwise. Guardians, who have no account, get pt-BR.
+- **Every email** is sent as plain text plus a branded HTML version (a header with the library's display name, plus its logo and color when set, on the Hub's dark header otherwise (§7.4), a button to the app, the library's name, phone and email in the footer), in the recipient's language: the one saved in **Preferências** (set from the sign-up language and whenever the person switches language while logged in), pt-BR otherwise. Guardians, who have no account, get pt-BR.
 - **Scheduler:** a `scheduler` service runs the daily jobs: request expiry (00:10), backup (02:00, when turned on, §8.2), turning-18 cleanup (03:00), anonymizing deleted accounts (03:30), audit log pruning (04:00), the daily emails (08:00) and the yearly national holidays load (2 January, and at start-up when the year is missing); emails that failed are retried every 15 minutes. All times are São Paulo time. Jobs whose time already passed run when it starts; all of them are safe to run again.
 
 ### 3.2.3 Navigation
@@ -176,7 +176,7 @@ Every create, update, deactivate and reactivate action, plus sensitive reads, re
 
 ### 3.3.1 Visual identity
 
-- **Name and logo:** "Hub dos Livros", with an open book beside the name; the browser tab icon is the book inside a round badge.
+- **Name and logo:** "Hub dos Livros", with an open book beside the name, is the software's default look. It shows in the setup wizard, before the library is known, and as the credit at the bottom of every page. The book inside a round badge is the tab icon only when the library has neither a logo nor a color (§7.4).
 - **Classic, warm look:** Lora (serif) headings, Nunito body text, rounded shapes, soft shadows. Fonts are bundled with the app, never loaded from Google (no visitor IPs sent to third parties).
 - **Light and dark themes** with an animated sliding switch in the header. It starts from the device's setting and remembers the choice.
 - **Palette** (all text pairs pass WCAG AA 4.5:1; form-field borders 3:1):
@@ -191,7 +191,7 @@ Every create, update, deactivate and reactivate action, plus sensitive reads, re
 
 - **Due-date countdown colors:** sage (3+ days), honey (1–2 days), brick red / coral (due today or overdue, with a pulsing icon). Each level also has its own icon and label, never color alone.
 - **Motion:** pages fade in, actionable cards lift on hover, buttons react to hover and clicks. All motion is turned off when the device asks for reduced motion.
-- **Branding:** the library's own color, logo and display name replace the Hub's primary color and logo everywhere (§7.4).
+- **Branding:** the library's display name, logo and color replace the Hub's in the header, the login and sign-up cards, the browser tab (title and icon), emails, the card and PDFs. The "Hub dos Livros" credit at the bottom stays (§7.4).
 
 ### 3.4 Soft delete
 
@@ -407,7 +407,23 @@ Members reach **Privacidade** from their menu and the library page: request form
 - **Display name:** up to 60 characters; blank = the registered name. Shown in the menu and header, the card, PDFs and library emails. Legal records (data download, legal documents) keep the registered name.
 - **Logo:** PNG, JPG or WebP up to 1 MB, from 64 to 4096 px a side; no SVG. The server checks the real content (only those decoders run), applies the photo rotation and re-encodes it as a PNG of at most 512 px, without metadata (EXIF, XMP, color profile). Served by a public, versioned URL (emails load it with no login).
 - **Primary color:** one color; ten shades are generated (the chosen color is shade 6). For each mode the shade used is picked so text passes WCAG AA 4.5:1 (white text in light mode, dark text in dark mode); a color is never refused, a too-light one shows a warning and uses a darker shade of itself. The screen lists the contrast checks and previews light and dark. **Voltar ao padrão do Hub** resets only the color.
-- **Where it applies:** the whole app, including the login, sign-up and public catalog pages (buttons, links, menu highlight, badges), the header (logo and name, with "Hub dos Livros" kept small at the bottom of the page as the software's name), the digital card and its PDF, the dashboard and loans PDFs and **every email**. The app background and status colors (late, due soon, paid) keep the Hub look; the setup wizard always uses the Hub look.
+- **Where it applies:**
+  - the whole app, including the login, sign-up and public catalog pages (buttons, links, menu highlight, badges);
+  - the header and the login and sign-up cards, which **always** show the library: its display name, with its logo,
+    or its initials when there is no logo (on the same contrast-checked shade and text color as the buttons; the
+    Hub's color when the library has none). "Hub dos Livros" stays small at the bottom of every page as the
+    software's name (always shown);
+  - the **browser tab**: the title is "Page · display name" (e.g. "Acervo · Biblioteca Central", "Entrar ·
+    Biblioteca Central"). The page part is the page's menu or form name in the interface language; a page with no
+    such name (e.g. not found) shows the display name alone. The icon is made from the logo, on a white rounded
+    square, at 32 px for the tab and 180 px for a phone's home screen (public, versioned URL; drawn once per logo
+    version, an old version redirects to the current one). Without a logo it is the initials, white on the library's
+    contrast-checked shade; with neither a logo nor a color, the Hub's book;
+  - the digital card and its PDF, the dashboard and loans PDFs, and **every email** (always headed by the display
+    name, as the app header is).
+
+  The app background and status colors (late, due soon, paid) keep the Hub look; the setup wizard always uses the
+  Hub look.
 - Every change is recorded in the audit log (name/color with before → after; logo changed or removed).
 
 ## 8. Architecture
@@ -492,7 +508,7 @@ these pull requests, in order:
 | 2 | Single library: remove the platform admin, the library list, joining/leaving and the library switcher; the library becomes a singleton; sign-up = membership; owners take over the legal documents; one card per member; audit visibility for owners/managers |
 | 3 | Scalability: mass dataset (`seed_mass`), Locust scenarios, query-count tests and the fixes they show (§8.1) |
 | 4 | Setup wizard and Administração (§3.2.4, §3.2.5): settings in the database, SMTP, integrations, staff moved here |
-| 5 | Public catalog and sign-up modes (§3.2, §4.4); desk registration by staff (§4.1: minors approved in the same step, the "set your password" email, the documents accepted at first login); in desk-only mode no self-service membership (sign-up nor `POST /api/library/membership/`). The library's public data (`GET /api/library/`: name, look, contact) stays public even with the public catalog off, because the login page shows it |
+| 5 | Public catalog and sign-up modes (§3.2, §4.4); desk registration by staff (§4.1: minors approved in the same step, the "set your password" email, the documents accepted at first login); in desk-only mode no self-service membership (sign-up nor `POST /api/library/membership/`). The library's public data (`GET /api/library/`: name, look, contact), its logo and its tab icon stay public even with the public catalog off, because the login page and the browser tab show them |
 | 6 | Self-hosted deployment: production compose with HTTPS, backups, upgrades and rollback, install guide (§8.2); the per-IP login limit sees the real client IP behind Caddy; the §8.1 load test repeated against `compose.prod.yaml` (step 3 used a stand-in, `compose.loadtest.yaml`) |
 | 7 | Import from spreadsheets (owners and managers): the collection (books by ISBN or full data, copies with registration numbers kept or assigned) and members (CSV, validated row by row with a preview and an error report; imported members accept the documents at first login and get a "set your password" email) |
 

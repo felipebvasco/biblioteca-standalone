@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router'
 
 import { GuestOnly, RequireAuth, RequireStaffRole } from './auth/guards'
+import { DocumentHead } from './components/DocumentHead'
 import { PageLoadBoundary } from './components/PageLoadBoundary'
 import { AppLayout, PublicLayout } from './layout/AppLayout'
 import { ApprovalsPage } from './pages/ApprovalsPage'
@@ -47,7 +48,9 @@ const DashboardPage = lazy(() =>
 
 export default function App() {
   return (
-    <Routes>
+    <>
+      <DocumentHead />
+      <Routes>
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route index element={<HomePage />} />
@@ -112,5 +115,6 @@ export default function App() {
         <Route path="privacy" element={<LegalDocumentPage kind="privacy" />} />
       </Route>
     </Routes>
+    </>
   )
 }

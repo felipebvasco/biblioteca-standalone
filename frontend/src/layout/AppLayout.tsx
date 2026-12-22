@@ -26,9 +26,10 @@ import { Logo } from '../components/Logo'
 import { ThemeSwitch } from '../components/ThemeSwitch'
 import { activeItemFor, navItemsFor } from './navigation'
 
-/** A library with its own logo or color leads the header; the Hub is named at the bottom. */
-function hasOwnLook(branding: Branding | null): boolean {
-  return Boolean(branding && (branding.logo_url || branding.palette))
+/** Once the library is known it leads the header (its name, logo or initials); the Hub is
+ * named at the bottom of every page as the software's name. */
+function hasOwnLook(branding: Branding | null): branding is Branding {
+  return branding !== null
 }
 
 function useLogout() {
@@ -67,10 +68,10 @@ function Header({
           component={Link}
           to="/"
           underline="never"
-          aria-label={ownLook ? branding!.name : t('app.title')}
+          aria-label={ownLook ? branding.name : t('app.title')}
           style={{ minWidth: 0 }}
         >
-          {ownLook ? <LibraryMark branding={branding!} /> : <Logo />}
+          {ownLook ? <LibraryMark branding={branding} /> : <Logo />}
         </Anchor>
       </Group>
       <Group gap="sm" wrap="nowrap">
@@ -178,7 +179,7 @@ export function AppLayout() {
           <div key={location.pathname} className="hub-page">
             <Outlet />
           </div>
-          <LegalLinks withHubName={hasOwnLook(branding)} />
+          <LegalLinks />
         </Container>
       </AppShell.Main>
     </AppShell>
@@ -186,16 +187,14 @@ export function AppLayout() {
 }
 
 /** Links to the legal documents, shown at the bottom of every page. */
-function LegalLinks({ withHubName = false }: { withHubName?: boolean }) {
+function LegalLinks() {
   const { t } = useTranslation()
   return (
     <Group gap="md" justify="center" py="md">
-      {/* The library's logo replaces the Hub's in the header: the software is still named here. */}
-      {withHubName && (
-        <Text size="xs" c="dimmed">
-          {t('app.title')}
-        </Text>
-      )}
+      {/* The library leads the header: the software is named here, always. */}
+      <Text size="xs" c="dimmed">
+        {t('app.title')}
+      </Text>
       <Anchor component={Link} to="/terms" size="xs" c="dimmed">
         {t('legal.terms')}
       </Anchor>
@@ -222,7 +221,7 @@ export function PublicLayout({ children }: { children?: ReactNode }) {
           <div key={location.pathname} className="hub-page">
             {children ?? <Outlet />}
           </div>
-          <LegalLinks withHubName={hasOwnLook(branding)} />
+          <LegalLinks />
         </Container>
       </AppShell.Main>
     </AppShell>

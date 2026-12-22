@@ -9,11 +9,12 @@ shade of it that passes is used instead.
 
 from io import BytesIO
 
+from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 from apps.audit.log import record
 from apps.audit.models import Action
@@ -108,6 +109,45 @@ def logo_url(library: Library, *, absolute: bool = False) -> str | None:
     return app_link(path) if absolute else path
 
 
+def favicon_url(library: Library) -> str | None:
+    if not library.logo:
+        return None
+    return f"/api/library/favicon.png?v={library.logo_version}"
+
+
+FAVICON_SIZES = (32, 180)  # the browser tab; phones' home screen (apple-touch-icon)
+
+
+def favicon_png(library: Library, size: int) -> bytes:
+    """The logo on a white rounded square, as in the header (logos may be dark or transparent),
+    for the browser tab. Computed from the stored logo (at most 512 px), so it is cheap."""
+    with library.logo.open("rb") as stored:
+        logo = Image.open(stored, formats=["PNG"])
+        logo.load()
+    big = 512
+    tile = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, big - 1, big - 1), radius=big // 5, fill=255)
+    tile.paste((255, 255, 255, 255), (0, 0), mask)
+    inner = int(big * 0.84)
+    logo = logo.convert("RGBA")
+    logo.thumbnail((inner, inner))
+    tile.alpha_composite(logo, ((big - logo.width) // 2, (big - logo.height) // 2))
+    out = BytesIO()
+    tile.resize((size, size), Image.Resampling.LANCZOS).save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def cached_favicon(library: Library, size: int) -> bytes:
+    """The icon is drawn once per logo version and size, then kept in the shared cache."""
+    key = f"favicon:{library.pk}:{library.logo_version}:{size}"
+    png = cache.get(key)
+    if png is None:
+        png = favicon_png(library, size)
+        cache.set(key, png, 60 * 60 * 24 * 30)
+    return png
+
+
 def branding_data(library: Library) -> dict:
     """What the app needs to show the library's look (null palette: the Hub's own)."""
     return {
@@ -115,6 +155,7 @@ def branding_data(library: Library) -> dict:
         "primary_color": library.primary_color or None,
         "palette": palette(library.primary_color) if library.primary_color else None,
         "logo_url": logo_url(library),
+        "favicon_url": favicon_url(library),
     }
 
 

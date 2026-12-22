@@ -17,6 +17,8 @@ export interface Branding {
   primary_color: string | null
   palette: Palette | null
   logo_url: string | null
+  /** The tab icon made from the logo (add &size=32 or 180); null without a logo. */
+  favicon_url: string | null
 }
 
 export interface BrandingAdmin extends Branding {
