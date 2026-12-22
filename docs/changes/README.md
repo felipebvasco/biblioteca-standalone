@@ -1,6 +1,6 @@
 # Change documents
 
-One file per pull request, numbered in order: `NNN-short-name.md`. Each file records:
+One file per pull request, numbered in order of the pull requests (not of the roadmap steps): `NNN-short-name.md`. Each file records:
 
 1. **Asked** — what was requested (with the decisions taken and who took them).
 2. **Done** — what changed, by area (backend, frontend, docs), and what was deliberately left out.
@@ -16,3 +16,4 @@ One file per pull request, numbered in order: `NNN-short-name.md`. Each file rec
 | 001 | [#1](https://github.com/felipebvasco/biblioteca-standalone/pull/1) | [Scope of the self-hosted edition](001-standalone-scope.md) |
 | 002 | [#2](https://github.com/felipebvasco/biblioteca-standalone/pull/2) | [Single library](002-single-library.md) |
 | 003 | [#3](https://github.com/felipebvasco/biblioteca-standalone/pull/3) | [Scalability](003-scalability.md) |
+| 004 | [#4](https://github.com/felipebvasco/biblioteca-standalone/pull/4) | [Demo library for manual testing](004-demo-data.md) (outside the roadmap) |
