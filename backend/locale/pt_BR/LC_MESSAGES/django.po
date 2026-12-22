@@ -34,16 +34,16 @@ msgid "Dates"
 msgstr "Datas"
 
 #: apps/accounts/emails.py:37
-msgid "Confirm your email - Hub dos Livros"
-msgstr "Confirme seu e-mail - Hub dos Livros"
+msgid "Confirm your email - %(library)s"
+msgstr "Confirme seu e-mail - %(library)s"
 
 #: apps/accounts/emails.py:40
 msgid "Confirm my email"
 msgstr "Confirmar meu e-mail"
 
 #: apps/accounts/emails.py:48
-msgid "Reset your password - Hub dos Livros"
-msgstr "Redefina sua senha - Hub dos Livros"
+msgid "Reset your password - %(library)s"
+msgstr "Redefina sua senha - %(library)s"
 
 #: apps/accounts/emails.py:51
 msgid "Choose a new password"
@@ -51,8 +51,8 @@ msgstr "Escolher nova senha"
 
 #: apps/accounts/emails.py:61
 #, python-format
-msgid "You have been invited to %(library)s - Hub dos Livros"
-msgstr "Você foi convidado(a) para %(library)s - Hub dos Livros"
+msgid "You have been invited to %(library)s"
+msgstr "Você foi convidado(a) para %(library)s"
 
 #: apps/accounts/emails.py:66
 msgid "Create my password"
@@ -60,36 +60,36 @@ msgstr "Criar minha senha"
 
 #: apps/accounts/emails.py:74
 #, python-format
-msgid "New role at %(library)s - Hub dos Livros"
-msgstr "Nova função em %(library)s - Hub dos Livros"
+msgid "New role at %(library)s"
+msgstr "Nova função em %(library)s"
 
 #: apps/accounts/emails.py:79 apps/libraries/emails.py:30
 msgid "Log in"
 msgstr "Entrar"
 
 #: apps/accounts/emails.py:88
-msgid "Confirm your new email - Hub dos Livros"
-msgstr "Confirme seu novo e-mail - Hub dos Livros"
+msgid "Confirm your new email - %(library)s"
+msgstr "Confirme seu novo e-mail - %(library)s"
 
 #: apps/accounts/emails.py:92
 msgid "Confirm my new email"
 msgstr "Confirmar meu novo e-mail"
 
 #: apps/accounts/emails.py:100
-msgid "Your email was changed - Hub dos Livros"
-msgstr "Seu e-mail foi alterado - Hub dos Livros"
+msgid "Your email was changed - %(library)s"
+msgstr "Seu e-mail foi alterado - %(library)s"
 
 #: apps/accounts/emails.py:110
-msgid "Your account will be deleted - Hub dos Livros"
-msgstr "Sua conta será excluída - Hub dos Livros"
+msgid "Your account will be deleted - %(library)s"
+msgstr "Sua conta será excluída - %(library)s"
 
 #: apps/accounts/emails.py:114
 msgid "Log in to cancel"
 msgstr "Entrar para cancelar"
 
 #: apps/accounts/emails.py:121
-msgid "Account deletion cancelled - Hub dos Livros"
-msgstr "Exclusão da conta cancelada - Hub dos Livros"
+msgid "Account deletion cancelled - %(library)s"
+msgstr "Exclusão da conta cancelada - %(library)s"
 
 #: apps/accounts/export_pdf.py:68
 msgid "Nothing recorded."
@@ -492,8 +492,8 @@ msgstr "Confirme que a foto pode ser usada nas suas carteirinhas."
 
 #: apps/accounts/photos.py:75
 #, python-format
-msgid "A photo was added to %(member)s's library card - Hub dos Livros"
-msgstr "Foto adicionada à carteirinha de %(member)s - Hub dos Livros"
+msgid "A photo was added to %(member)s's library card - %(library)s"
+msgstr "Foto adicionada à carteirinha de %(member)s - %(library)s"
 
 #: apps/accounts/privacy.py:174
 msgid "Deleted account"
@@ -1921,13 +1921,13 @@ msgstr "Bloqueios e outras mudanças de situação aparecem só no app."
 
 #: apps/libraries/emails.py:16
 #, python-format
-msgid "Membership approved at %(library)s - Hub dos Livros"
-msgstr "Entrada aprovada em %(library)s - Hub dos Livros"
+msgid "Membership approved at %(library)s"
+msgstr "Entrada aprovada em %(library)s"
 
 #: apps/libraries/emails.py:51
 #, python-format
-msgid "Membership request at %(library)s - Hub dos Livros"
-msgstr "Pedido de entrada em %(library)s - Hub dos Livros"
+msgid "Membership request at %(library)s"
+msgstr "Pedido de entrada em %(library)s"
 
 #: apps/libraries/models.py:9 apps/libraries/serializers.py:219
 msgid "Use a color like #2F5D8A."

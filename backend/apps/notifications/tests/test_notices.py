@@ -223,5 +223,8 @@ def test_signup_language_is_saved() -> None:
     response = client.post(reverse("auth-register"), registration_payload(), format="json")
     assert response.status_code == 201
     assert User.objects.get(cpf=CPF_1).language == "en"
-    assert mail.outbox[-1].subject == "Confirm your email - Hub dos Livros"
+    # In English, ending with the installation's library (change 008).
+    from apps.libraries.models import Library
+
+    assert mail.outbox[-1].subject == f"Confirm your email - {Library.objects.get().brand_name}"
     assert "Confirm my email" in mail.outbox[-1].alternatives[0][0]

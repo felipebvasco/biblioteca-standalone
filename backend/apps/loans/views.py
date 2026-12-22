@@ -225,14 +225,21 @@ class LoanRules(LibraryScopedMixin, APIView):
         rules = services.settings_for(library)
         serializer = LoanSettingsSerializer(rules, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        # Only what changed, before → after (the form sends every field each time).
+        changes = {
+            field: [getattr(rules, field), value]
+            for field, value in serializer.validated_data.items()
+            if getattr(rules, field) != value
+        }
         serializer.save()
-        record(
-            Action.LOAN_SETTINGS_UPDATED,
-            request=request._request,
-            library=library,
-            target=rules,
-            **serializer.validated_data,
-        )
+        if changes:
+            record(
+                Action.LOAN_SETTINGS_UPDATED,
+                request=request._request,
+                library=library,
+                target=rules,
+                changes=changes,
+            )
         return Response(serializer.data)
 
 

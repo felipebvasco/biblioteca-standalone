@@ -72,7 +72,7 @@ def send_photo_added_to_guardian(user: User) -> None:
         return
     mail.send(
         guardian.email,
-        _("A photo was added to %(member)s's library card - Hub dos Livros"),
+        _("A photo was added to %(member)s's library card - %(library)s"),
         "accounts/emails/photo_added_guardian.txt",
         {
             "guardian": guardian,

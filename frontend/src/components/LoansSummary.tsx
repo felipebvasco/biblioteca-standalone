@@ -33,9 +33,10 @@ export function LoansSummary() {
   const urgent = [...loans].sort((a, b) => daysUntil(keyDate(a)) - daysUntil(keyDate(b)))[0]
   // Late (past the due date) and due soon (today to 2 days) are told apart.
   const late = loans.filter((l) => l.status === 'active' && daysUntil(keyDate(l)) < 0).length
+  // Loans on hand only: a pickup deadline is shown as "aguardando retirada", not as due.
   const dueSoon = loans.filter((l) => {
     const days = daysUntil(keyDate(l))
-    return days >= 0 && days <= 2
+    return l.status === 'active' && days >= 0 && days <= 2
   }).length
   // In-app notice until email arrives: a copy came back for someone in line.
   const arrived = loans.filter((l) => l.status === 'requested' && l.from_reservation)

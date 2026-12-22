@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
@@ -189,6 +189,45 @@ describe('waiting lines', () => {
     expect(await within(dialog).findByText('Bruno Teste')).toBeInTheDocument()
     expect(within(dialog).getByText(/Não pode pegar agora: Tem item atrasado/)).toBeInTheDocument()
     expect(within(dialog).getByText('Carla Teste')).toBeInTheDocument()
+  })
+
+  it('staff are asked before removing someone from a line', async () => {
+    const user = userEvent.setup()
+    let removed = false
+    mockApi({
+      'GET /api/auth/me/': {
+        body: {
+          ...MARIA,
+          staff_role: { role: 'worker' as const, pending_requests: 0, open_privacy_requests: 0 },
+        },
+      },
+      'GET /api/library/books/7/': { body: { ...BOOK, queue_length: 1 } },
+      'GET /api/library/books/7/copies/': { body: [] },
+      'GET /api/library/books/7/queue/': () => ({
+        body: removed
+          ? []
+          : [
+              {
+                ...reservation({ id: 10 }),
+                member: { id: 6, full_name: 'Carla Teste', cpf: '01311054693' },
+              },
+            ],
+      }),
+      'POST /api/library/reservations/10/remove/': () => {
+        removed = true
+        return { status: 204 }
+      },
+    })
+    renderWithProviders(<App />, { route: '/catalog/7' })
+    await user.click(await screen.findByRole('button', { name: 'Fila de espera (1)' }))
+    const line = await screen.findByRole('dialog')
+    await user.click(await within(line).findByRole('button', { name: 'Remover' }))
+    // Nothing is removed until the question is answered.
+    expect(removed).toBe(false)
+    const question = await screen.findByRole('dialog', { name: 'Remover Carla Teste da fila?' })
+    expect(within(question).getByText(/perde a posição na fila/)).toBeInTheDocument()
+    await user.click(within(question).getByRole('button', { name: 'Remover' }))
+    await waitFor(() => expect(removed).toBe(true))
   })
 
   it('the Filas page lists titles with people waiting and opens the line', async () => {

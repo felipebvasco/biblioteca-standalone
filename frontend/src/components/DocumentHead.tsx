@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 
+import { useAuth } from '../auth/useAuth'
 import { useLibrary } from '../auth/useLibrary'
 import { faviconFor, pageTitleKey } from '../utils/documentHead'
 
@@ -25,7 +26,9 @@ export function DocumentHead() {
   const { pathname } = useLocation()
   const branding = useLibrary().library?.branding ?? null
   const name = branding?.name ?? t('app.title')
-  const key = pageTitleKey(pathname)
+  const { user } = useAuth()
+  // The consent screen covers whatever page was asked for: it names itself.
+  const key = user?.pending_documents?.length ? 'legal.gate.firstTitle' : pageTitleKey(pathname)
   const page = key ? t(key) : ''
 
   useEffect(() => {

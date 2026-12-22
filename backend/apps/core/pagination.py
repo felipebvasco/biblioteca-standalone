@@ -6,8 +6,9 @@ screen asks for a narrower search or filter.
 
 The count of a given list (same filters, same search) is also kept for COUNT_SECONDS: the
 first page of the catalog is opened all the time, and turning pages repeats the count. A
-title added or lent shows up in the count within that time (the rows themselves are
-always current)."""
+title added or lent shows up in the count within that time. The rows themselves are always
+current: a page is never cut short by a cached count, and a count found short on the page
+is corrected."""
 
 import hashlib
 
@@ -36,6 +37,18 @@ class CappedPagination(PageNumberPagination):
                     found = rows[: cap + 1].count()
                     cache.set(key, found, COUNT_SECONDS)
                 return found
+
+            def page(self, number):
+                """The rows are read as they are now, never cut by the cached count (a title
+                added within COUNT_SECONDS would drop the last one); a count found short is
+                corrected from them."""
+                number = self.validate_number(number)
+                bottom = (number - 1) * self.per_page
+                rows = list(self.object_list[bottom : bottom + self.per_page])
+                if bottom + len(rows) > self.count:
+                    self.__dict__["count"] = bottom + len(rows)
+                    self.__dict__.pop("num_pages", None)
+                return self._get_page(rows, number, self)
 
         return _Capped(object_list, per_page, **kwargs)
 

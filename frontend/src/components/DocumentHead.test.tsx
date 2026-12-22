@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import App from '../App'
-import { LIBRARY, mockApi, NOT_LOGGED_IN, renderWithProviders } from '../test/render'
+import { LIBRARY, MARIA, mockApi, NOT_LOGGED_IN, renderWithProviders } from '../test/render'
 import { faviconFor, pageTitleKey } from '../utils/documentHead'
 
 const PALETTE = {
@@ -26,6 +26,30 @@ describe('the browser tab follows the library', () => {
     // The software is always credited at the bottom.
     expect(screen.getByText('Hub dos Livros')).toBeInTheDocument()
     expect(icon()?.getAttribute('href')).toBe('/favicon.svg')
+  })
+
+  it('names the tab after the consent screen while it covers the page', async () => {
+    mockApi({
+      'GET /api/auth/me/': {
+        body: {
+          ...MARIA,
+          pending_documents: [
+            {
+              id: 1,
+              kind: 'terms',
+              version: 1,
+              title: 'Termos de Uso',
+              changes: '',
+              first_acceptance: true,
+            },
+          ],
+        },
+      },
+    })
+    renderWithProviders(<App />, { route: '/' })
+    await waitFor(() =>
+      expect(document.title).toBe('Termos de Uso e Política de Privacidade · Biblioteca Central'),
+    )
   })
 
   it('uses the logo as the tab icon', async () => {

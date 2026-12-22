@@ -1,8 +1,10 @@
 """Write audit events. Call `record()` from views and services after an action succeeds."""
 
+import json
 import logging
 from datetime import timedelta
 
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 from django.http import HttpRequest
 from django.utils import timezone
@@ -39,6 +41,9 @@ def record(
     target_type = target._meta.label_lower if target is not None else ""
     target_id = str(target.pk) if target is not None else ""
     try:
+        # Money (Decimal), dates and the like become JSON text, so no event is lost to a type
+        # the JSON column cannot store.
+        metadata = json.loads(json.dumps(metadata, cls=DjangoJSONEncoder))
         if action == Action.PERSONAL_DATA_VIEWED:
             # The same list shown again within a minute (a page reloaded, the tab refocused)
             # tells nothing new: keep the first record. Two requests at the very same moment

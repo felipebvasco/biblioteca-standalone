@@ -35,7 +35,9 @@ export function profileSummary(profile: LoanProfile, general: General, t: TFunct
   const parts = RULE_KEYS.filter(
     (key) => profile[key] !== null && profile[key] !== general[key],
   ).map((key) => t(`rules.diff.${key}`, { value: ruleValue(key, profile[key] as number, t) }))
-  return parts.length > 0 ? parts.join(' · ') : t('rules.sameAsGeneral')
+  if (parts.length === 0) return t('rules.sameAsGeneral')
+  const line = parts.join(' · ')
+  return line.charAt(0).toUpperCase() + line.slice(1)
 }
 
 /** The whole rule, in one line (book form). */
