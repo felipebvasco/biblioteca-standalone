@@ -1,3 +1,4 @@
+from datetime import timedelta
 from io import StringIO
 
 import pytest
@@ -54,6 +55,12 @@ def test_demo_builds_every_situation_once():
     library = Library.objects.get()
     for due in Loan.objects.filter(status=LoanStatus.ACTIVE).values_list("due_date", flat=True):
         assert next_open_day(library, due) == due
+    # Everyone joined before their first loan (Membros: "Membro desde" before "Último empréstimo").
+    for membership in LibraryMember.objects.select_related("user"):
+        loans = Loan.objects.filter(member=membership.user, picked_up_at__isnull=False)
+        first = loans.order_by("picked_up_at").values_list("picked_up_at", flat=True).first()
+        assert first is None or membership.joined_at < first
+        assert membership.joined_at < timezone.now() - timedelta(days=19)
 
     with pytest.raises(CommandError):
         call_command("seed_demo", stdout=StringIO())

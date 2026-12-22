@@ -37,7 +37,9 @@ export function LibraryInfoPage() {
     <Stack py="md">
       <Title order={2}>{library.branding.name}</Title>
       <Grid gap="lg">
+        {/* Address and privacy share a column, so neither waits for the long hours card. */}
         <Grid.Col span={{ base: 12, md: 6 }}>
+          <Stack gap="lg">
           <Card withBorder>
             <Stack gap={4}>
               <Text>
@@ -56,12 +58,11 @@ export function LibraryInfoPage() {
               </Text>
             </Stack>
           </Card>
+            <PrivacyCard />
+          </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 6 }}>
           {schedule ? <ScheduleCard schedule={schedule} /> : <Loader />}
-        </Grid.Col>
-        <Grid.Col span={{ base: 12, md: 6 }}>
-          <PrivacyCard />
         </Grid.Col>
       </Grid>
     </Stack>

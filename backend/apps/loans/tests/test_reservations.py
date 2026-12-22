@@ -91,7 +91,10 @@ def test_return_holds_the_copy_for_the_first_in_line(
     assert ana_loans[0]["from_reservation"] is True
     assert my_line(ana) == []
     assert [r["position"] for r in my_line(bia)] == [1]
-    assert AuditEvent.objects.filter(action=Action.RESERVATION_FULFILLED, actor=ana).exists()
+    # An automatic action: no person did it ("Sistema"); the place it served is the target.
+    served = AuditEvent.objects.get(action=Action.RESERVATION_FULFILLED)
+    assert served.actor is None
+    assert served.target_type == "loans.reservation"
 
     # Nobody jumps the line, even with the copy back on the shelf after a cancellation.
     client_for(ana).post(reverse("loan-cancel", args=[held.id]))
