@@ -381,7 +381,7 @@ def test_library_emails_use_its_header(library) -> None:
     # No color nor logo: still the library's name, on the Hub's dark header.
     assert "background:#2b2d42" in html
     assert ">Central</td>" in html
-    assert "Hub dos Livros: " in html  # the software's credit stays in the footer
+    assert "Enviado pelo Hub dos Livros" in html  # the software's credit stays in the footer
 
 
 def test_library_email_shows_the_logo(library, manager) -> None:

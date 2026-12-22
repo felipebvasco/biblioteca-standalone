@@ -5,7 +5,7 @@ from rest_framework.test import APIClient
 
 from apps.libraries.models import LibraryStaff, StaffRole
 
-from .factories import CPFS, give_role, make_library, make_person
+from .factories import CPFS, give_role, make_library, make_member, make_person
 
 pytestmark = pytest.mark.django_db
 
@@ -84,6 +84,26 @@ def test_change_role_and_deactivate(owner_client, library) -> None:
 
     removed = owner_client.patch(staff_url(library, staff.pk), {"is_active": False}, format="json")
     assert removed.json()["is_active"] is False
+
+
+def test_deactivation_ends_staff_access_at_once_but_keeps_the_account(
+    owner_client, library
+) -> None:
+    """A session already open loses staff access on its next request; the person can still log
+    in, with a regular account (and their member area, when they are also a member)."""
+    person = make_person(1)
+    staff = give_role(person, library, StaffRole.WORKER)
+    make_member(person, library)
+    session = APIClient()
+    session.force_authenticate(person)  # past the consent gate, as after accepting
+    assert session.get(reverse("library-members")).status_code == 200
+
+    owner_client.patch(staff_url(library, staff.pk), {"is_active": False}, format="json")
+
+    assert session.get(reverse("library-members")).status_code == 403
+    me = session.get(reverse("auth-me")).json()
+    assert me["staff_role"] is None
+    assert me["membership"]["status"] == "member"
 
 
 def test_last_owner_cannot_leave_or_be_demoted(owner_client, owner, library) -> None:

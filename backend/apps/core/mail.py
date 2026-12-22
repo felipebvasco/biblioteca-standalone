@@ -56,9 +56,20 @@ def send(
     """Render `template` (text) in `language` and send it as text + HTML.
 
     Pass lazy strings (gettext_lazy) and `subject_args`, so they are translated in the
-    recipient's language. `button` labels the link button; `library` adds its contact
-    details to the footer; `note` is a small line under it (e.g. how to turn reminders off).
+    recipient's language. `button` labels the link button; `library` (default: the
+    installation's) adds its header and contact details; `note` is a small line under it
+    (e.g. how to turn reminders off).
     """
+    if to.lower().endswith(".invalid"):
+        # The reserved .invalid domain never receives mail (RFC 2606): test data such as
+        # seed_mass accounts. Skipped instead of failing at the SMTP server.
+        return
+    if library is None:
+        # One library per installation: account emails (sign-up, password, invites) carry it
+        # too. None only before the setup wizard creates it.
+        from apps.libraries.models import Library
+
+        library = Library.solo_or_none()
     with translation.override(language or translation.get_language() or DEFAULT_LANGUAGE):
         subject = str(subject) % subject_args if subject_args else str(subject)
         text = render_to_string(template, context).strip()
@@ -84,10 +95,6 @@ def send(
             },
         )
         footer_text = render_to_string("emails/footer.txt", {"footer": footer}).strip()
-    if to.lower().endswith(".invalid"):
-        # The reserved .invalid domain never receives mail (RFC 2606): test data such as
-        # seed_mass accounts. Skipped instead of failing at the SMTP server.
-        return
     message = EmailMultiAlternatives(
         subject,
         f"{text}\n\n-- \n{footer_text}\n",

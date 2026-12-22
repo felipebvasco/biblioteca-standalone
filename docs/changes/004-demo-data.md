@@ -93,6 +93,9 @@ Log in at http://localhost:5173 (password `Demo#2026!` for all); emails at http:
 
 The guide given to the owner walks through each one, with the expected result of every step.
 
+> **Updated by [006](006-test-log-round-1.md):** Juliana is also a member (to try "Acessar como"), the demo names a
+> data protection officer (Renato Prado), and loans moved back in time fall due on a day the library opens.
+
 ## Unit tests
 
 - `apps/core/tests/test_seed_demo.py` runs the command and checks:

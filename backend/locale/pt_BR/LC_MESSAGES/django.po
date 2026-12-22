@@ -3354,8 +3354,8 @@ msgid "If you did not create this account, you can ignore this email."
 msgstr "Se você não criou esta conta, pode ignorar este e-mail."
 
 #: templates/emails/base.html:33 templates/emails/footer.txt:2
-msgid "Hub dos Livros: your libraries in one place."
-msgstr "Hub dos Livros: suas bibliotecas em um só lugar."
+msgid "Sent by Hub dos Livros, the library system."
+msgstr "Enviado pelo Hub dos Livros, o sistema da biblioteca."
 
 #: templates/libraries/emails/membership_approved.txt:3
 #, python-format

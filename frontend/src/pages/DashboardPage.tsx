@@ -97,7 +97,7 @@ function Stat({
 export function DashboardPage() {
   const { t, i18n } = useTranslation()
   const { library } = useLibrary()
-  const libraryName = library?.name
+  const libraryName = library?.branding.name
   const language = i18n.resolvedLanguage ?? 'pt-BR'
 
   const [preset, setPreset] = useState<PeriodKey>('30d')

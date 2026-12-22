@@ -31,7 +31,12 @@ export function LoansSummary() {
   const active = loans.filter((l) => l.status === 'active').length
   const requested = loans.length - active
   const urgent = [...loans].sort((a, b) => daysUntil(keyDate(a)) - daysUntil(keyDate(b)))[0]
-  const dueSoon = loans.filter((l) => daysUntil(keyDate(l)) <= 2).length
+  // Late (past the due date) and due soon (today to 2 days) are told apart.
+  const late = loans.filter((l) => l.status === 'active' && daysUntil(keyDate(l)) < 0).length
+  const dueSoon = loans.filter((l) => {
+    const days = daysUntil(keyDate(l))
+    return days >= 0 && days <= 2
+  }).length
   // In-app notice until email arrives: a copy came back for someone in line.
   const arrived = loans.filter((l) => l.status === 'requested' && l.from_reservation)
 
@@ -47,6 +52,7 @@ export function LoansSummary() {
               {[
                 active > 0 && t('home.loansActive', { count: active }),
                 requested > 0 && t('home.loansRequested', { count: requested }),
+                late > 0 && t('home.loansLate', { count: late }),
                 dueSoon > 0 && t('home.loansSoon', { count: dueSoon }),
                 lines.length > 0 && t('home.loansInLine', { count: lines.length }),
               ]

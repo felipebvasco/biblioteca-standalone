@@ -123,7 +123,11 @@ export const theme = createTheme({
   },
   components: {
     Button: Button.extend({ defaultProps: { radius: 'xl' } }),
-    Badge: Badge.extend({ defaultProps: { radius: 'xl' } }),
+    // A badge is never cut ("AGUARDANDO RE…") when its table column narrows.
+    Badge: Badge.extend({
+      defaultProps: { radius: 'xl' },
+      styles: { root: { flexShrink: 0, minWidth: 'max-content' } },
+    }),
     Card: Card.extend({
       defaultProps: { radius: 'lg', shadow: 'sm' },
       styles: { root: { backgroundColor: 'var(--hub-surface)' } },

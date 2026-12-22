@@ -28,6 +28,7 @@ import { useAuth } from '../auth/useAuth'
 import { AgeRatingBadge } from '../components/AgeRatingBadge'
 import { BookCover } from '../components/BookCover'
 import { BorrowPanel } from '../components/BorrowPanel'
+import { MyBlocks } from '../components/MyBlocks'
 import { CopiesSection } from '../components/CopiesSection'
 import { CoverActions } from '../components/CoverActions'
 import { QueueButton } from '../components/QueueButton'
@@ -132,6 +133,8 @@ export function BookDetailPage() {
                   : t('catalog.unavailable')}
               </Text>
             )}
+            {/* Why borrowing is refused, before the member tries (blocked by the desk). */}
+            <MyBlocks />
             <BorrowPanel
               request={() => loansApi.requestBook(book.id)}
               myLoan={book.my_loan}

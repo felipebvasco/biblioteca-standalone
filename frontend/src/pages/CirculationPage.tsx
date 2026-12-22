@@ -34,7 +34,7 @@ import { issueLabel } from '../utils/issues'
 export function CirculationPage() {
   const { t } = useTranslation()
   const { library } = useLibrary()
-  const libraryName = library?.name
+  const libraryName = library?.branding.name
   const [version, setVersion] = useState(0)
   const [memberId, setMemberId] = useState<number | null>(null)
   const [copy, setCopy] = useState<CopyLookup | null>(null)

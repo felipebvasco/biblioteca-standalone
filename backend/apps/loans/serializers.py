@@ -164,7 +164,7 @@ class LoanSerializer(serializers.ModelSerializer):
         return LoanStatus(self._status(loan)).label
 
     def get_library(self, loan: Loan) -> dict:
-        return {"id": loan.library_id, "name": loan.library.name}
+        return {"id": loan.library_id, "name": loan.library.brand_name}
 
     def get_item(self, loan: Loan) -> dict:
         return item_of(loan)
@@ -290,7 +290,7 @@ class ReservationSerializer(serializers.ModelSerializer):
         fields = ["id", "status", "library", "item", "created_at", "position", "blocked"]
 
     def get_library(self, reservation: Reservation) -> dict:
-        return {"id": reservation.library_id, "name": reservation.library.name}
+        return {"id": reservation.library_id, "name": reservation.library.brand_name}
 
     def get_item(self, reservation: Reservation) -> dict:
         return item_dict(reservation.book, reservation.issue)

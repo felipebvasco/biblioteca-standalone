@@ -2,7 +2,7 @@
 
 from io import BytesIO
 
-from django.utils import formats
+from django.utils import formats, timezone
 from django.utils.translation import gettext as _
 from reportlab.graphics import renderPDF, renderSVG
 from reportlab.graphics.barcode.qr import QrCodeWidget
@@ -127,7 +127,7 @@ def card_pdf(card: LibraryCard) -> bytes:
         pdf.setFont("Helvetica", 5.5)
         pdf.drawString(text_x, y + 12 * mm, _("Member since").upper())
         pdf.setFont("Helvetica-Bold", 7.5)
-        joined = formats.date_format(membership.joined_at.date(), "SHORT_DATE_FORMAT")
+        joined = formats.date_format(timezone.localdate(membership.joined_at), "SHORT_DATE_FORMAT")
         pdf.drawString(text_x, y + 8.5 * mm, joined)
 
     qr = 24 * mm

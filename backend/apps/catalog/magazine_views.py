@@ -133,7 +133,11 @@ class MagazineListCreate(LibraryScopedMixin, APIView):
         )
         data = MagazineListSerializer(page, many=True, context={"request": request}).data
         response = paginator.get_paginated_response(data)
-        response.data["library"] = {"id": library.pk, "name": library.name, "is_staff": is_staff}
+        response.data["library"] = {
+            "id": library.pk,
+            "name": library.brand_name,
+            "is_staff": is_staff,
+        }
         return response
 
     def post(self, request: Request) -> Response:

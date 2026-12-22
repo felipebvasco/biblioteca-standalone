@@ -134,6 +134,8 @@
     "loansActive_other": "{{count}} emprestados",
     "loansRequested_one": "{{count}} aguardando retirada",
     "loansRequested_other": "{{count}} aguardando retirada",
+    "loansLate_one": "{{count}} atrasado",
+    "loansLate_other": "{{count}} atrasados",
     "loansSoon_one": "{{count}} vence em breve",
     "loansSoon_other": "{{count}} vencem em breve",
     "loansSeeAll": "Ver todos",
@@ -244,7 +246,7 @@
       "docTitle": "{{title}} — versão {{version}}",
       "whatChanged": "O que mudou:",
       "readFull": "Leia o texto completo antes de concordar.",
-      "openFull": "Abrir {{title}} completa",
+      "openFull": "Ler o texto completo: {{title}}",
       "accept": "Concordo",
       "decline": "Não concordo e quero sair"
     }
@@ -697,7 +699,7 @@
     "since": "Na fila desde",
     "skipped": "Não pode pegar agora",
     "remove": "Remover",
-    "removed": "{{name}} foi removido da fila.",
+    "removed": "{{name}} saiu da fila.",
     "myEmpty": "Você não está em nenhuma fila. Quando um item estiver sem exemplares livres, entre na fila pela página dele."
   },
   "join": {
@@ -751,7 +753,7 @@
     "paidOnline": "Pagamento enviado. Aguardando a confirmação da biblioteca.",
     "chargedOn": "Cobrada em {{date}}",
     "guardianBilled": "Cobrada do responsável",
-    "pendingHint": "Pagamento online aguardando a confirmação da biblioteca. Você já pode pegar livros emprestados.",
+    "pendingHint": "Pagamento online aguardando a confirmação da biblioteca. Enquanto isso, esta multa não impede novos empréstimos.",
     "waivedBecause": "Perdoada: {{reason}}",
     "status": {
       "open": "Em aberto",
@@ -1332,7 +1334,7 @@
   "branding": {
     "nameAndLogo": "Nome e logo",
     "displayName": "Nome de exibição",
-    "displayNameHint": "Aparece no menu, na carteirinha, nos PDFs e nos e-mails. Até {{max}} caracteres. Vazio = nome cadastrado.",
+    "displayNameHint": "Aparece no cabeçalho, na aba do navegador, na carteirinha, nos PDFs e nos e-mails. Até {{max}} caracteres. Vazio = nome cadastrado.",
     "logo": {
       "upload": "Enviar logo",
       "replace": "Trocar logo",
@@ -1378,6 +1380,6 @@
     "sampleBefore": "Um",
     "sampleLink": "link",
     "sampleAfter": "no texto.",
-    "scope": "A cor vale para todo o app enquanto esta biblioteca é o contexto ativo. Cores de situação (atrasado, vencendo, pago) e a tela de login continuam com o padrão do Hub."
+    "scope": "A cor vale para todo o app, inclusive login, cadastro e e-mails. O fundo, as cores de situação (atrasado, vencendo, pago) e o assistente de instalação continuam com o padrão do Hub."
   }
 }

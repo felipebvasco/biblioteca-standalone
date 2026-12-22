@@ -35,7 +35,7 @@ export function LibraryInfoPage() {
 
   return (
     <Stack py="md">
-      <Title order={2}>{library.name}</Title>
+      <Title order={2}>{library.branding.name}</Title>
       <Grid gap="lg">
         <Grid.Col span={{ base: 12, md: 6 }}>
           <Card withBorder>

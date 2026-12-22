@@ -50,7 +50,7 @@ const COLUMNS: { key: MemberSort; label: string }[] = [
 export function MembersPage() {
   const { t, i18n } = useTranslation()
   const { library } = useLibrary()
-  const libraryName = library?.name
+  const libraryName = library?.branding.name
   const language = i18n.resolvedLanguage ?? 'pt-BR'
   const [filter, setFilter] = useState<MemberFilter>('all')
   const [period, setPeriod] = useState(3)

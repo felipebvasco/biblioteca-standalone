@@ -107,7 +107,7 @@ export function StaffPage() {
   const { library } = useLibrary()
   const { data: staff, reload } = useApiData(() => librariesApi.staff(), 'staff')
   const [adding, setAdding] = useState(false)
-  const libraryName = library?.name
+  const libraryName = library?.branding.name
 
   async function update(entry: StaffEntry, data: { role?: StaffRole; is_active?: boolean }) {
     try {

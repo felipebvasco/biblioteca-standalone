@@ -43,9 +43,11 @@ from apps.libraries.models import (
     MembershipRequest,
     StaffRole,
 )
+from apps.libraries.schedule import next_open_day
 from apps.libraries.serializers import LibraryRegistrationSerializer
 from apps.loans import services as loans
 from apps.loans.models import Loan, LoanRuleProfile, LoanStatus
+from apps.privacy.models import DataProtectionOfficer
 
 DEMO_PASSWORD = "Demo#2026!"  # noqa: S105 - demo data only, printed on purpose
 DEMO_DOMAIN = "biblioteca-demo.example"
@@ -214,7 +216,8 @@ class Command(BaseCommand):
                 email=f"responsavel.{key}@{DEMO_DOMAIN}",
                 relationship=GuardianRelationship.MOTHER,
             )
-        members = ["ana", "bruno", "carla", "fabio", "gabriela", "igor", "laura"]
+        # Juliana is staff and also a member: she switches between the two areas ("Acessar como").
+        members = ["worker", "ana", "bruno", "carla", "fabio", "gabriela", "igor", "laura"]
         for key in members:
             libraries.join_library(self.p[key], self.library)
         request = libraries.join_library(self.p["diego"], self.library)
@@ -225,6 +228,15 @@ class Command(BaseCommand):
             person = self.user(100 + k, name, self.rng.randint(19, 75))
             libraries.join_library(person, self.library)
             self.extra.append(person)
+        # An existing library may already have named one.
+        DataProtectionOfficer.objects.get_or_create(
+            library=self.library,
+            defaults={
+                "name": "Renato Prado",
+                "email": f"encarregado@{DEMO_DOMAIN}",
+                "phone": "1133335555",
+            },
+        )
         documents = current_documents()
         everyone = [u for key, u in self.p.items() if key != "igor"] + self.extra
         Consent.objects.bulk_create(
@@ -315,7 +327,10 @@ class Command(BaseCommand):
         if days_ago:
             length = (loan.due_date - self.today).days
             loan.picked_up_at = timezone.now() - timedelta(days=days_ago)
-            loan.due_date = self.today - timedelta(days=days_ago) + timedelta(days=length)
+            # As at the counter: a due date never falls on a day the library is closed.
+            loan.due_date = next_open_day(
+                self.library, self.today - timedelta(days=days_ago) + timedelta(days=length)
+            )
             loan.save(update_fields=["picked_up_at", "due_date"])
         return loan
 
