@@ -92,6 +92,7 @@ docker compose exec backend python manage.py end_guardianships  # delete guardia
 docker compose exec backend python manage.py anonymize_deleted_accounts  # anonymize accounts deleted more than 30 days ago (daily)
 docker compose exec backend python manage.py init_library --help  # create the library (once; until the setup wizard)
 docker compose exec backend python manage.py create_owner --cpf <CPF>  # make someone an owner (recovery when every owner lost access)
+docker compose exec backend python manage.py seed_demo --covers  # demo library with real titles and an account per role (development only; see docs/changes/004)
 docker compose exec backend python manage.py seed_mass     # "large library" test data (never on a library in use; --remove deletes it)
 docker compose exec backend python manage.py rebuild_member_totals  # recount the Membros totals after loading data outside the app
 # (the scheduler service runs the daily jobs automatically)
