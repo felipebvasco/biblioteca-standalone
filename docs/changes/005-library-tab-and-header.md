@@ -108,7 +108,7 @@ Also the [README](../../README.md) features line, and the change index (numberin
   - it is drawn once per logo version (and again after a new logo);
   - it loads for someone logged in who has not accepted the documents (the consent gate blocks the rest);
   - emails from a library with no color nor logo are headed by its name, with the credit in the footer.
-  - Suite: **444 passed**.
+  - Suite: **447 passed** (after rebasing on PR #4).
 - Frontend:
   - the tab title per page, with the library's name;
   - the header shows the library with no logo or color, and the credit is shown;
