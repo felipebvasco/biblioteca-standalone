@@ -29,9 +29,10 @@ app and uses it only for itself. Derived from the multi-tenant
 - **Painel** (dashboard and reports with PDF/Excel export), **Auditoria** (audit log viewer), **Identidade visual**
   (display name, logo and primary color across the whole app, header and browser tab, card, PDFs and emails)
 - Interface in Português (pt-BR) and English, light and dark themes
-- Built for a large library: load-tested with 50,000 members, 200,000 copies and 1,000,000 loans; on a 2-vCPU
-  server the response-time targets hold up to about 150 simultaneous users (details in
-  [docs/changes/003](docs/changes/003-scalability.md))
+- Built for a large library: load-tested with 50,000 members, 200,000 copies and 1,000,000 loans. A 2-vCPU server
+  holds about 150 simultaneous users (every target met at 100; at 150 all but the Membros page); details in
+  [docs/changes/003](docs/changes/003-scalability.md). Which server to pick for each library size:
+  [requirements §8.3](docs/requirements.md#83-server-sizing-by-library-size)
 - Self-hosted deployment with automatic HTTPS, backups and upgrades
 
 See [docs/requirements.md](docs/requirements.md) for the full requirements.

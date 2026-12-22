@@ -19,3 +19,4 @@ One file per pull request, numbered in order of the pull requests (not of the ro
 | 004 | [#4](https://github.com/felipebvasco/biblioteca-standalone/pull/4) | [Demo library for manual testing](004-demo-data.md) (outside the roadmap) |
 | 005 | [#5](https://github.com/felipebvasco/biblioteca-standalone/pull/5) | [The library in the header and the browser tab](005-library-tab-and-header.md) (outside the roadmap) |
 | 006 | [#6](https://github.com/felipebvasco/biblioteca-standalone/pull/6) | [Fixes from the first end-to-end browser test](006-test-log-round-1.md) (outside the roadmap) |
+| 007 | [#7](https://github.com/felipebvasco/biblioteca-standalone/pull/7) | [Server sizing by library size](007-server-sizing.md) (outside the roadmap) |
