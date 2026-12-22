@@ -1199,9 +1199,6 @@
   "audit": {
     "title": "Audit log",
     "intro": "Who did what in this library, and when. Records cannot be changed or deleted and are kept for 1 year (LGPD and Marco Civil da Internet). Opening this page is recorded too.",
-    "footnote": "No export: the log can only be viewed here. What members do in their own account (login, My profile, downloading their data) is not shown to the library.",
-    "platformTitle": "Platform audit log",
-    "platformIntro": "Libraries created, changed, suspended or reactivated, first owners invited, terms and policies published, and the platform admins' access. No data about library members appears here.",
     "from": "From",
     "to": "To",
     "category": "Category",
@@ -1238,7 +1235,9 @@
       "member": "Member"
     },
     "personMin": "Type at least {{count}} letters.",
-    "optionsError": "The filter categories could not be loaded. The list below still works."
+    "optionsError": "The filter categories could not be loaded. The list below still works.",
+    "footnoteOwner": "No export: the log can only be viewed here. As an owner you also see everyone's account and security events (logins, failed attempts, locked accounts, My profile, downloading their data, account deletions), the setup and Administração changes.",
+    "footnoteManager": "No export: the log can only be viewed here. Account and security events (logins, My profile, downloading their data) and Administração changes are shown to the owner only."
   },
   "privacy": {
     "loadError": "Could not load the privacy data. Try again.",

@@ -95,6 +95,10 @@ The guide given to the owner walks through each one, with the expected result of
 
 > **Updated by [006](006-test-log-round-1.md):** Juliana is also a member (to try "Acessar como"), the demo names a
 > data protection officer (Renato Prado), and loans moved back in time fall due on a day the library opens.
+>
+> **Updated by [009](009-test-log-round-3.md):** every membership starts 20 to 700 days before the member's first
+> loan of the history, so "Membro desde" no longer reads the day of the seed, and the Painel's "new members" no
+> longer counts every demo member as new.
 
 ## Unit tests
 

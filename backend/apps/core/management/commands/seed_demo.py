@@ -22,6 +22,7 @@ from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import Min
 from django.utils import timezone
 
 from apps.accounts.models import Guardian, GuardianRelationship, User
@@ -147,6 +148,7 @@ class Command(BaseCommand):
             self.people()
             self.catalog()
             self.history()
+            self.backdate_members()
             self.situations()
             member_totals.rebuild()
         if covers:
@@ -317,6 +319,24 @@ class Command(BaseCommand):
             )
         with manual_dates((Loan, "requested_at")):
             Loan.objects.bulk_create(rows)
+
+    def backdate_members(self) -> None:
+        """Everyone joined before their first loan of the history (Membros shows "Membro desde"),
+        from a few weeks to about two years before it, as in a library that has been running."""
+        first = {
+            row["member"]: row["first"]
+            for row in Loan.objects.filter(library=self.library)
+            .values("member")
+            .annotate(first=Min("picked_up_at"))
+        }
+        now = timezone.now()
+        for membership in LibraryMember.objects.filter(library=self.library).order_by("pk"):
+            start = first.get(membership.user_id) or now
+            joined = start - timedelta(days=self.rng.randint(20, 700))
+            LibraryMember.objects.filter(pk=membership.pk).update(joined_at=joined)
+            User.objects.filter(pk=membership.user_id, date_joined__gt=joined).update(
+                date_joined=joined
+            )
 
     # --- The situations to try ---------------------------------------------------------------
 

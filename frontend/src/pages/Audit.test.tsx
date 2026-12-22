@@ -198,6 +198,27 @@ describe('audit log', () => {
     ).toBeInTheDocument()
   })
 
+  it('the footnote says what each role sees', async () => {
+    const MANAGER = {
+      ...MARIA,
+      staff_role: { role: 'manager' as const, pending_requests: 0, open_privacy_requests: 0 },
+    }
+    for (const [who, text] of [
+      [OWNER, /Como dono, você vê também os eventos de conta e segurança/],
+      [MANAGER, /aparecem só para o dono/],
+    ] as const) {
+      mockApi({
+        'GET /api/auth/me/': { body: who },
+        'GET /api/library/audit/options/': { body: { categories: CATEGORIES } },
+        'GET /api/library/audit/': page([]),
+      })
+      const { unmount } = renderWithProviders(<App />, { route: '/staff/audit' })
+      expect(await screen.findByText(text)).toBeInTheDocument()
+      expect(screen.queryByText(/não aparecem para a biblioteca/)).not.toBeInTheDocument()
+      unmount()
+    }
+  })
+
   it('workers neither see the menu item nor open the page', async () => {
     mockApi({ 'GET /api/auth/me/': { body: WORKER } })
     renderWithProviders(<App />, { route: '/staff/audit' })

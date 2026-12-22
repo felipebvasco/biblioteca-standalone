@@ -2,6 +2,7 @@ import { Stack, Text, Title } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 
 import { auditApi } from '../api/audit'
+import { useAuth } from '../auth/useAuth'
 import { useLibrary } from '../auth/useLibrary'
 import { AuditLog } from '../components/AuditLog'
 
@@ -10,6 +11,9 @@ export function LibraryAuditPage() {
   const { t } = useTranslation()
   const { library } = useLibrary()
   const libraryName = library?.branding.name
+  const { user } = useAuth()
+  // Owners also see account, security and Administração events (§7.2); managers do not.
+  const owner = user?.staff_role?.role === 'owner'
 
   return (
     <Stack py="md" gap="lg">
@@ -28,7 +32,7 @@ export function LibraryAuditPage() {
         loadOptions={() => auditApi.libraryOptions()}
       />
       <Text c="dimmed" size="xs">
-        {t('audit.footnote')}
+        {t(owner ? 'audit.footnoteOwner' : 'audit.footnoteManager')}
       </Text>
     </Stack>
   )

@@ -1195,9 +1195,6 @@
   "audit": {
     "title": "Auditoria",
     "intro": "Quem fez o quê nesta biblioteca, e quando. Os registros não podem ser alterados nem apagados e ficam guardados por 1 ano (LGPD e Marco Civil da Internet). Abrir esta página também fica registrado.",
-    "footnote": "Sem exportação: o log só pode ser consultado aqui. Ações que os membros fazem na própria conta (login, Meu perfil, baixar os próprios dados) não aparecem para a biblioteca.",
-    "platformTitle": "Auditoria da plataforma",
-    "platformIntro": "Bibliotecas criadas, alteradas, suspensas ou reativadas, primeiros proprietários convidados, termos e políticas publicados, e os acessos dos administradores da plataforma. Nenhum dado de membros das bibliotecas aparece aqui.",
     "from": "De",
     "to": "Até",
     "category": "Categoria",
@@ -1234,7 +1231,9 @@
       "member": "Membro"
     },
     "personMin": "Digite ao menos {{count}} letras.",
-    "optionsError": "Não foi possível carregar as categorias do filtro. A lista abaixo continua funcionando."
+    "optionsError": "Não foi possível carregar as categorias do filtro. A lista abaixo continua funcionando.",
+    "footnoteOwner": "Sem exportação: o log só pode ser consultado aqui. Como dono, você vê também os eventos de conta e segurança de todas as pessoas (logins, tentativas com falha, contas bloqueadas, Meu perfil, download dos próprios dados, exclusões de conta), a configuração inicial e as mudanças de Administração.",
+    "footnoteManager": "Sem exportação: o log só pode ser consultado aqui. Os eventos de conta e segurança (logins, Meu perfil, download dos próprios dados) e as mudanças de Administração aparecem só para o dono."
   },
   "privacy": {
     "loadError": "Não foi possível carregar os dados de privacidade. Tente novamente.",

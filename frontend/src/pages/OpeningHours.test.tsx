@@ -139,5 +139,11 @@ describe('opening hours', () => {
     expect(screen.getByText('Carnaval')).toBeInTheDocument()
     expect(screen.getByText('13h às 18h')).toBeInTheDocument()
     expect(screen.getByText('Recesso de fim de ano')).toBeInTheDocument()
+    // The privacy card shares the address's column, so it never waits below the long hours card.
+    const privacy = await screen.findByText('Privacidade na biblioteca')
+    const addressColumn = screen.getByText(/Av\. Paulista, 500/).closest('.mantine-Grid-col')
+    expect(addressColumn).not.toBeNull()
+    expect(addressColumn).toContainElement(privacy)
+    expect(addressColumn).not.toContainElement(screen.getByText('Aberta agora'))
   })
 })

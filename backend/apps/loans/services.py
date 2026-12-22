@@ -208,7 +208,7 @@ def _record_served(served: list[Reservation]) -> None:
         notify.after_commit(notify.line_arrived, reservation.loan_id)
         record(
             Action.RESERVATION_FULFILLED,
-            actor=reservation.member,
+            actor=None,  # automatic (a return, a new copy, a lapsed hold): shown as "Sistema"
             library=reservation.library,
             target=reservation,
             loan=reservation.loan_id,
