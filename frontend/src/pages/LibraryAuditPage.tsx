@@ -9,7 +9,7 @@ import { AuditLog } from '../components/AuditLog'
 export function LibraryAuditPage() {
   const { t } = useTranslation()
   const { library } = useLibrary()
-  const libraryName = library?.name
+  const libraryName = library?.branding.name
 
   return (
     <Stack py="md" gap="lg">

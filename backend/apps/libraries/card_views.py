@@ -2,6 +2,7 @@
 
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework import status
 from rest_framework.parsers import MultiPartParser
@@ -44,7 +45,7 @@ def card_data(membership: LibraryMember, card) -> dict:
         "library_name": library.brand_name,
         "branding": branding.branding_data(library),
         "number": card.display_number,
-        "member_since": membership.joined_at.date(),
+        "member_since": timezone.localdate(membership.joined_at),
         "blocked": block is not None,
         "block_ends_on": block.ends_on if block else None,
     }

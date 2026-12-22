@@ -63,7 +63,7 @@ describe('ConsentGate', () => {
       await screen.findByRole('heading', { name: 'Atualizamos nossos termos' }),
     ).toBeInTheDocument()
     expect(screen.getByText('prazo de guarda')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Abrir Termos de Uso completa' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Ler o texto completo: Termos de Uso' })).toHaveAttribute(
       'href',
       '/terms',
     )

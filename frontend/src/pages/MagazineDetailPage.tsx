@@ -38,6 +38,7 @@ import { useAuth } from '../auth/useAuth'
 import { AgeRatingBadge } from '../components/AgeRatingBadge'
 import { BookCover } from '../components/BookCover'
 import { BorrowPanel } from '../components/BorrowPanel'
+import { MyBlocks } from '../components/MyBlocks'
 import { CopiesSection } from '../components/CopiesSection'
 import { CoverActions } from '../components/CoverActions'
 import { DateField } from '../components/DateField'
@@ -315,6 +316,8 @@ function IssueCard({
                 : t('catalog.unavailable')}
             </Text>
           )}
+          {/* Why borrowing is refused, before the member tries (blocked by the desk). */}
+          <MyBlocks />
           <BorrowPanel
             request={() => loansApi.requestIssue(issue.id)}
             myLoan={issue.my_loan}

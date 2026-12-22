@@ -32,7 +32,7 @@ const PAGE_SIZE = 50
 export function QueuesPage() {
   const { t } = useTranslation()
   const { library } = useLibrary()
-  const libraryName = library?.name
+  const libraryName = library?.branding.name
   const [search, setSearch] = useState('')
   const [q] = useDebouncedValue(search.trim(), 300)
   const [open, setOpen] = useState<QueueSummary | null>(null)

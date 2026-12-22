@@ -192,6 +192,22 @@ describe('loans', () => {
     expect(screen.queryByRole('button', { name: 'Renovar' })).not.toBeInTheDocument()
   })
 
+  it('the home summary tells late loans apart from those due soon', async () => {
+    mockApi({
+      'GET /api/auth/me/': { body: MEMBER },
+      'GET /api/fines/': { body: [] },
+      'GET /api/reservations/': { body: [] },
+      'GET /api/loans/': {
+        body: [loan({ id: 31, due_date: isoIn(-7), can_renew: false }), loan({ id: 32 })],
+      },
+      'GET /api/health/': { body: { status: 'ok', database: 'ok' } },
+    })
+    renderWithProviders(<App />, { route: '/' })
+    expect(
+      await screen.findByText('2 emprestados · 1 atrasado · 1 vence em breve'),
+    ).toBeInTheDocument()
+  })
+
   it('staff confirm a pickup starting from the last condition', async () => {
     const user = userEvent.setup()
     const pending = loan({

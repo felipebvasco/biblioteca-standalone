@@ -75,9 +75,9 @@ def add_staff(
         staff = LibraryStaff.objects.create(library=library, user=user, role=role)
 
     if is_new_account:
-        send_staff_invitation_email(user, library.name, staff.get_role_display())
+        send_staff_invitation_email(user, library.brand_name, staff.get_role_display())
     else:
-        send_staff_added_email(user, library.name, staff.get_role_display())
+        send_staff_added_email(user, library.brand_name, staff.get_role_display())
     return staff
 
 

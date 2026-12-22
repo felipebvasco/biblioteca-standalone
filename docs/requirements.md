@@ -112,7 +112,7 @@ Identidade visual (§7.4).
   staff role, even while acting as a member, and "Remember me" is ignored for them.
 - **Visitors** can tick **"Remember me"** to stay logged in for 2 weeks; otherwise the session ends when the browser closes.
 - During development, emails are caught by **Mailpit** (a local inbox); nothing is really sent.
-- **Every email** is sent as plain text plus a branded HTML version (a header with the library's display name, plus its logo and color when set, on the Hub's dark header otherwise (§7.4), a button to the app, the library's name, phone and email in the footer), in the recipient's language: the one saved in **Preferências** (set from the sign-up language and whenever the person switches language while logged in), pt-BR otherwise. Guardians, who have no account, get pt-BR.
+- **Every email** is sent as plain text plus a branded HTML version (a header with the library's display name, plus its logo and color when set, on the Hub's dark header otherwise (§7.4), a button to the app, the library's name, phone and email in the footer, and the line "Enviado pelo Hub dos Livros, o sistema da biblioteca"). This includes the account emails (sign-up, password, email change, account deletion, staff invitation and new staff role), since there is one library per installation; only an email sent before the setup creates it carries the Hub look alone. The footer shows only the library's registered contact (phone and email, §3.2.1), which is public, so it should be a business contact, never a person's private one. The email is in the recipient's language: the one saved in **Preferências** (set from the sign-up language and whenever the person switches language while logged in), pt-BR otherwise. Guardians, who have no account, get pt-BR.
 - **Scheduler:** a `scheduler` service runs the daily jobs: request expiry (00:10), backup (02:00, when turned on, §8.2), turning-18 cleanup (03:00), anonymizing deleted accounts (03:30), audit log pruning (04:00), the daily emails (08:00) and the yearly national holidays load (2 January, and at start-up when the year is missing); emails that failed are retried every 15 minutes. All times are São Paulo time. Jobs whose time already passed run when it starts; all of them are safe to run again.
 
 ### 3.2.3 Navigation
@@ -254,7 +254,7 @@ Members edit their **own** personal data; staff cannot edit it.
   - Each notice goes out once; a missed day is caught up. An email failure never undoes the action and is retried the next time.
 - **Preferências** (in every menu): language, and a switch that turns off **reminders and receipts** (due dates, late reminders, receipts, request ready/expired). Line arrivals, fine emails and account emails are always sent.
 - **Meu perfil** (in every menu): personal data read-only (name and birth date change only at the library desk, with an ID; the CPF never changes); phone and address editable; a new email takes effect only when the link sent to it is opened (the old address is told); **Baixar meus dados** as a readable PDF or JSON (portability), with everything kept about the person, including their access records; **Excluir minha conta** (see §2.1). Each change, download and deletion step is audited (field names only, never values).
-- **Digital library card** (**Carteirinha**): one per member, created when the membership starts (for members aged 15–17, when staff approve). It shows the library, the name, an 8-digit member number, the member since date, a live status (Ativo / Bloqueado) and a QR code holding the number. Never the CPF. It can be downloaded as a PDF at real card size, to print.
+- **Digital library card** (**Carteirinha**): one per member, created when the membership starts (for members aged 15–17, when staff approve). It shows the library, the name, an 8-digit member number, the member since date (the day in São Paulo time, §2.2), a live status (Ativo / Bloqueado) and a QR code holding the number. Never the CPF. It can be downloaded as a PDF at real card size, to print.
   - **Photo (optional):** added only by the member, after ticking a consent box; they can remove it at any time. Without one, the card shows the initials. Photos are re-encoded (no location or other metadata) and kept in private storage, shown only to the member and to staff. When a member aged 15–17 adds one, the guardian is emailed and can ask for its removal.
 
 ## 5. Worker
@@ -347,7 +347,7 @@ Members edit their **own** personal data; staff cannot edit it.
 
 | Feature | Owner | Manager |
 |---|---|---|
-| Create, edit and deactivate staff accounts; reset their passwords | ✓ | |
+| Create, edit and deactivate staff accounts (deactivating removes the staff role at once, open sessions included, with no confirmation step since it is undone with Reativar; the person keeps a regular account and their membership, if any); reset their passwords | ✓ | |
 | Administração (library data, email server, integrations, sign-up mode, public catalog, legal documents, system) | ✓ | |
 | Library settings (loan rules, fines, pickup window, opening hours, holidays) | ✓ | ✓ |
 | All worker features | ✓ | ✓ |
@@ -404,7 +404,7 @@ Members reach **Privacidade** from their menu and the library page: request form
 
 **Configurações › Identidade visual**, for owners and managers (other staff, members and anonymous visitors see the result, not the tab):
 
-- **Display name:** up to 60 characters; blank = the registered name. Shown in the menu and header, the card, PDFs and library emails. Legal records (data download, legal documents) keep the registered name.
+- **Display name:** up to 60 characters; blank = the registered name. It is the name shown everywhere the library is named for its readers and staff: header and browser tab, page subtitles, Minha biblioteca, the catalog and magazine lists, the library shown on loans, line places and fines, the card, PDFs and **every** email (account and staff emails included). Legal records keep the registered name: the personal data download (§2.1), the legal documents and the Dados da biblioteca form that edits it.
 - **Logo:** PNG, JPG or WebP up to 1 MB, from 64 to 4096 px a side; no SVG. The server checks the real content (only those decoders run), applies the photo rotation and re-encodes it as a PNG of at most 512 px, without metadata (EXIF, XMP, color profile). Served by a public, versioned URL (emails load it with no login).
 - **Primary color:** one color; ten shades are generated (the chosen color is shade 6). For each mode the shade used is picked so text passes WCAG AA 4.5:1 (white text in light mode, dark text in dark mode); a color is never refused, a too-light one shows a warning and uses a darker shade of itself. The screen lists the contrast checks and previews light and dark. **Voltar ao padrão do Hub** resets only the color.
 - **Where it applies:**

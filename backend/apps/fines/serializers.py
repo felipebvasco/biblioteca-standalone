@@ -48,7 +48,7 @@ class FineSerializer(serializers.ModelSerializer):
         ]
 
     def get_library(self, fine: Fine) -> dict:
-        return {"id": fine.library_id, "name": fine.library.name}
+        return {"id": fine.library_id, "name": fine.library.brand_name}
 
     def get_item(self, fine: Fine) -> dict:
         return item_of(fine.loan)

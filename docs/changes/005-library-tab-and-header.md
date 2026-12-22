@@ -74,7 +74,8 @@ Also the [README](../../README.md) features line, and the change index (numberin
 - Hiding the "Hub dos Livros" credit: the owner chose to keep it always visible.
 - Book titles in the tab of a book's page: these pages use the menu name ("Acervo · …").
 - The email footer line "Hub dos Livros: suas bibliotecas em um só lugar" comes from the multi-library edition.
-  It does not fit a single library, and it will be reworded separately.
+  It does not fit a single library, and it will be reworded separately (done in
+  [006](006-test-log-round-1.md): "Enviado pelo Hub dos Livros, o sistema da biblioteca").
 
 ## How to test
 

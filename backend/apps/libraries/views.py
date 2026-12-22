@@ -239,7 +239,9 @@ class StaffSendPasswordLink(OwnerOnlyMixin, APIView):
         if staff.user.has_usable_password():
             send_password_reset_email(staff.user)
         else:
-            send_staff_invitation_email(staff.user, staff.library.name, staff.get_role_display())
+            send_staff_invitation_email(
+                staff.user, staff.library.brand_name, staff.get_role_display()
+            )
         record(
             Action.STAFF_PASSWORD_LINK_SENT,
             request=request._request,

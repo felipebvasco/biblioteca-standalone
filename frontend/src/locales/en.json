@@ -134,6 +134,8 @@
     "loansActive_other": "{{count}} on loan",
     "loansRequested_one": "{{count}} waiting for pickup",
     "loansRequested_other": "{{count}} waiting for pickup",
+    "loansLate_one": "{{count}} late",
+    "loansLate_other": "{{count}} late",
     "loansSoon_one": "{{count}} due soon",
     "loansSoon_other": "{{count}} due soon",
     "loansSeeAll": "See all",
@@ -244,7 +246,7 @@
       "docTitle": "{{title}} — version {{version}}",
       "whatChanged": "What changed:",
       "readFull": "Read the full text before agreeing.",
-      "openFull": "Open the full {{title}}",
+      "openFull": "Read the full text: {{title}}",
       "accept": "I agree",
       "decline": "I don't agree, log me out"
     }
@@ -701,7 +703,7 @@
     "since": "In line since",
     "skipped": "Can't take it now",
     "remove": "Remove",
-    "removed": "{{name}} was removed from the line.",
+    "removed": "{{name}} left the line.",
     "myEmpty": "You are not in any waiting line. When an item has no free copy, join its line from its page."
   },
   "join": {
@@ -755,7 +757,7 @@
     "paidOnline": "Payment sent. Waiting for the library to confirm it.",
     "chargedOn": "Charged on {{date}}",
     "guardianBilled": "Billed to the guardian",
-    "pendingHint": "Online payment waiting for the library to confirm it. You can already borrow.",
+    "pendingHint": "Online payment waiting for the library to confirm it. Meanwhile, this fine does not stop new loans.",
     "waivedBecause": "Waived: {{reason}}",
     "status": {
       "open": "Unpaid",
@@ -1336,7 +1338,7 @@
   "branding": {
     "nameAndLogo": "Name and logo",
     "displayName": "Display name",
-    "displayNameHint": "Shown in the menu, on the card, in PDFs and emails. Up to {{max}} characters. Blank = registered name.",
+    "displayNameHint": "Shown in the header, the browser tab, on the card, in PDFs and emails. Up to {{max}} characters. Blank = registered name.",
     "logo": {
       "upload": "Upload logo",
       "replace": "Change logo",
@@ -1382,6 +1384,6 @@
     "sampleBefore": "A",
     "sampleLink": "link",
     "sampleAfter": "in the text.",
-    "scope": "The color applies to the whole app while this library is the active context. Status colors (late, due soon, paid) and the login screen keep the Hub look."
+    "scope": "The color applies to the whole app, including login, sign-up and emails. The background, status colors (late, due soon, paid) and the setup wizard keep the Hub look."
   }
 }

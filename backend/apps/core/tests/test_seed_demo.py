@@ -15,8 +15,10 @@ from apps.libraries.models import (
     MemberBlock,
     MembershipRequest,
 )
+from apps.libraries.schedule import next_open_day
 from apps.libraries.tests.factories import make_member, make_person
 from apps.loans.models import Loan, LoanStatus, Reservation
+from apps.privacy.models import DataProtectionOfficer
 
 pytestmark = pytest.mark.django_db
 
@@ -44,6 +46,14 @@ def test_demo_builds_every_situation_once():
     assert Reservation.objects.filter(status="waiting").count() == 2
     assert Loan.objects.filter(status=LoanStatus.RETURNED).count() >= 420
     assert "Demo#2026!" in out.getvalue()
+    # Juliana (worker) is also a member, so the "Acessar como" switch can be tried.
+    assert LibraryMember.objects.filter(user__cpf=demo_cpf(3), is_active=True).exists()
+    # The privacy pages name a data protection officer.
+    assert DataProtectionOfficer.objects.filter(library=Library.objects.get()).exists()
+    # Moved-back loans still fall due on a day the library opens (never a holiday).
+    library = Library.objects.get()
+    for due in Loan.objects.filter(status=LoanStatus.ACTIVE).values_list("due_date", flat=True):
+        assert next_open_day(library, due) == due
 
     with pytest.raises(CommandError):
         call_command("seed_demo", stdout=StringIO())

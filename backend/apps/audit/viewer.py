@@ -570,7 +570,7 @@ def details(event: AuditEvent, names: dict[int, str]) -> list[dict]:
                 before, after = pair if isinstance(pair, list) and len(pair) == 2 else (None, pair)
                 add(
                     _field_name(model, field),
-                    f"{_field_value(field, before)} → {_field_value(field, after)}",
+                    f"{_field_value(field, before, model)} → {_field_value(field, after, model)}",
                 )
         elif key == "loan":
             add(_("Loan"), f"#{value}")
@@ -670,10 +670,17 @@ def _filters(chosen: dict) -> str:
     return ", ".join(parts) or _("none")
 
 
-def _field_value(field: str, value) -> str:
-    """A recorded field value as the forms show it (phone, CEP and CNPJ with their masks)."""
+def _field_value(field: str, value, model=None) -> str:
+    """A recorded field value as the forms show it: phone, CEP and CNPJ with their masks, and a
+    field with fixed options (a copy's condition, a staff role...) by its label."""
     from apps.core.mail import format_phone
 
+    try:
+        choices = dict(model._meta.get_field(field).flatchoices) if model else {}
+    except Exception:  # noqa: BLE001 - a field renamed or removed since
+        choices = {}
+    if isinstance(value, (str, int)) and value in choices:
+        return str(choices[value])
     text = str(value or "")
     if field == "phone" and text:
         return format_phone(text)

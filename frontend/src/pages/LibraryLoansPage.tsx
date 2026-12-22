@@ -37,7 +37,7 @@ const PAGE_SIZE = 50
 export function LibraryLoansPage() {
   const { t, i18n } = useTranslation()
   const { library } = useLibrary()
-  const libraryName = library?.name
+  const libraryName = library?.branding.name
   const [status, setStatus] = useState<LoanFilter>('all')
   const [search, setSearch] = useState('')
   const [q] = useDebouncedValue(search.trim(), 300)

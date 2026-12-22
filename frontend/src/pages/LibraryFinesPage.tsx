@@ -29,7 +29,7 @@ const PAGE_SIZE = 50
 export function LibraryFinesPage() {
   const { t, i18n } = useTranslation()
   const { library } = useLibrary()
-  const libraryName = library?.name
+  const libraryName = library?.branding.name
   const [status, setStatus] = useState<FineFilter>('open')
   const [search, setSearch] = useState('')
   const [q] = useDebouncedValue(search.trim(), 300)

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import App from '../App'
-import { MARIA, mockApi, renderWithProviders, requestBody } from '../test/render'
+import { LIBRARY, MARIA, mockApi, renderWithProviders, requestBody } from '../test/render'
 
 const MANAGER = {
   ...MARIA,
@@ -125,6 +125,7 @@ describe('opening hours', () => {
           neighborhood: 'Bela Vista',
           city: 'São Paulo',
           state: 'SP',
+          branding: LIBRARY.branding,
         },
       },
       'GET /api/library/schedule/': { body: { ...SCHEDULE, can_edit: false } },

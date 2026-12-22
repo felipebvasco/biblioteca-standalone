@@ -5,7 +5,7 @@ from django.core.cache import cache
 from apps.core import mail as app_mail
 
 
-def test_reserved_invalid_domain_gets_no_email():
+def test_reserved_invalid_domain_gets_no_email(db):
     """Test accounts (seed_mass uses @seed.invalid) never reach the SMTP server."""
     app_mail.send("someone@seed.invalid", "Olá", "emails/footer.txt", {"footer": {}})
     assert mail.outbox == []
