@@ -455,13 +455,17 @@ step 3 on: steps 1 and 2 come before the tooling, and step 3 load-tests everythi
   report exports (under 10 s); error rate under 1%; no query whose count grows with the number of rows on a page
   (no N+1), checked by unit tests that assert query counts.
 - Every list is paginated; searches and filters are backed by indexes (trigram indexes for name/title search).
-- **Reference hardware:** the production compose limited to the minimum server of §8.2 (2 vCPU, 4 GB RAM via
+- **Reference hardware:** the production compose limited to the smallest server of §8.3 (2 vCPU, 4 GB RAM via
   Docker resource limits), Locust running on the same machine outside those limits; each run records the machine
   and the limits used.
 - Results of each run are recorded in the feature's docs file. The first measurement (step 3,
   [003](changes/003-scalability.md), on the stand-in `compose.loadtest.yaml`) did not meet every target at 200
-  users on 2 vCPU: what was met at 100, 150 and 200 users, and the open decision about the reference server, are
-  recorded there.
+  users on 2 vCPU: what was met at 100, 150 and 200 users is recorded there. Decision (2026-12-22, [007](changes/007-server-sizing.md)):
+  - the 2 vCPU server is rated for **about 150** concurrent users. At 150 every target is met except Membros
+    (p95 540 ms); at 100 all are met;
+  - the 200-user target belongs to the **4 vCPU** size of §8.3;
+  - **regression check on each pull request:** 150 users on the 2 vCPU limits must meet the targets, Membros' known
+    exception aside, so a slowdown shows early. The 200-user run on 4 vCPU is done in roadmap step 6.
 
 ### 8.2 Self-hosted deployment
 
@@ -478,10 +482,44 @@ step 3 on: steps 1 and 2 come before the tooling, and step 3 load-tests everythi
   shows the installed version (no automatic update check: no calls home).
 - **Secret key rotation and moving servers:** documented; after a new secret key, sessions end and the SMTP
   password must be typed again.
-- `docs/install.md`: step-by-step installation guide: minimum server (2 vCPU, 4 GB RAM, 40 GB disk for the
-  "large library" dataset), DNS, `.env`, first run, setup wizard, email deliverability (SPF, DKIM and DMARC for the
+- `docs/install.md`: step-by-step installation guide: the server for each library size (§8.3; minimum 2 vCPU,
+  4 GB RAM), choosing a provider (a Brazilian datacenter; one that issues NFS-e when the library needs an invoice),
+  DNS, `.env`, first run, setup wizard, email deliverability (SPF, DKIM and DMARC for the
   sender domain), backups (off-site copy), upgrades and rollback, changing the domain, logs
   (`docker compose logs`), recovery of the owner account.
+
+### 8.3 Server sizing by library size
+
+What to host the app on, by the **peak number of people using it at the same moment**, not the number of members.
+As a **rough** guide, the peak is about 1–2% of the active members (those who borrowed in the last 12 months) in a
+small library, and a smaller share in a big one: people's visits spread over the day. Opening times, and the catalog
+shared on social media, raise it. The load test's users are much busier than real ones (each acts every ~3 s,
+non-stop: about 50 times the busiest hour of the §8.1 dataset), so the limits below have room to spare.
+
+| Size | Peak concurrent users | Example (rough) | Server | Basis |
+|---|---|---|---|---|
+| Small | up to 50 | school or community library, up to ~3,000 active members | 2 vCPU, 4 GB RAM, 40 GB SSD (or a mini PC or an old computer with 4 cores and 8 GB at the library) | Below the measured 2 vCPU point |
+| Medium | up to 150 | municipal library, ~3,000–15,000 active members | 2 vCPU, 4 GB RAM, 80 GB SSD | **Measured** (step 3): all targets met at 100; at 150 all but Membros (p95 540 ms) |
+| Large | up to 300 | large municipal or university library, ~15,000–50,000 active members (the §8.1 dataset) | 4 vCPU, 8 GB RAM, 160 GB SSD | **Estimated**, both the §8.1 target of 200 and the 300; not yet run on 4 vCPU. At 200 users, 2 vCPU were saturated (179% CPU), so 4 vCPU gives about twice the room, less PostgreSQL contention |
+| Very large | more than 300 | library networks, state libraries | 8 vCPU, 16 GB RAM, or the database on its own server | **Estimated**: run the load test on the real server first |
+
+- **CPU:** the measured runs used 2 whole physical cores of a desktop processor (AMD Ryzen 5 5500). A VPS "vCPU" is
+  usually one thread of a shared core, often slower, so a 2 vCPU VPS may hold fewer people (around 100–150). Move to
+  the next size when the peak gets close to the limit, not after.
+- **Latency:** host close to the users, in a Brazilian datacenter. A server abroad adds about 120–200 ms to every
+  request. The §8.1 targets are measured on the server itself and do not include network time.
+- **Memory:** the measured 4 GB split was database 1.5 GB, API 2.25 GB and scheduler 256 MB. At the §8.1 dataset
+  the database is about 1 GB, so with 8 GB its whole working set stays in memory. Gunicorn processes follow the
+  cores (`2 × cores + 1` processes, 4 threads each), and PostgreSQL's memory settings follow the RAM. The
+  production compose and `docs/install.md` (roadmap step 6) give the values for each size.
+- **Disk:** the database (about 1 GB at the §8.1 dataset), covers (about 100 KB per title, so ~6 GB for 60,000
+  titles), member photos and logos, and the local backups (14 kept by default, each about the size of the database
+  plus the files). The sizes in the table leave room for growth and the system. Backups are also copied off the
+  server (§8.2).
+- Every size uses the same software. Changing size means moving to a bigger server or resizing the VPS, then
+  restarting with the new values; no data migration is needed.
+- The estimated rows are confirmed with the load test (`loadtest/README.md`) on the bigger limits before the install
+  guide states them as measured.
 
 ## 9. Development workflow
 
@@ -509,7 +547,7 @@ these pull requests, in order:
 | 3 | Scalability: mass dataset (`seed_mass`), Locust scenarios, query-count tests and the fixes they show (§8.1) |
 | 4 | Setup wizard and Administração (§3.2.4, §3.2.5): settings in the database, SMTP, integrations, staff moved here |
 | 5 | Public catalog and sign-up modes (§3.2, §4.4); desk registration by staff (§4.1: minors approved in the same step, the "set your password" email, the documents accepted at first login); in desk-only mode no self-service membership (sign-up nor `POST /api/library/membership/`). The library's public data (`GET /api/library/`: name, look, contact), its logo and its tab icon stay public even with the public catalog off, because the login page and the browser tab show them |
-| 6 | Self-hosted deployment: production compose with HTTPS, backups, upgrades and rollback, install guide (§8.2); the per-IP login limit sees the real client IP behind Caddy; the §8.1 load test repeated against `compose.prod.yaml` (step 3 used a stand-in, `compose.loadtest.yaml`) |
+| 6 | Self-hosted deployment: production compose with HTTPS, backups, upgrades and rollback, install guide (§8.2); the per-IP login limit sees the real client IP behind Caddy; the §8.1 load test repeated against `compose.prod.yaml` (step 3 used a stand-in, `compose.loadtest.yaml`) for each §8.3 size (at least 2 and 4 vCPU), with the gunicorn and PostgreSQL settings of each size |
 | 7 | Import from spreadsheets (owners and managers): the collection (books by ISBN or full data, copies with registration numbers kept or assigned) and members (CSV, validated row by row with a preview and an error report; imported members accept the documents at first login and get a "set your password" email) |
 
 **Out of scope** (study project): real online payments, SMS/WhatsApp, 2FA, branches (filiais), a lawyer's review of

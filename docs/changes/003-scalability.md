@@ -190,6 +190,9 @@ hour the dataset implies (1,000,000 loans in 3 years). Options:
 - **(b)** make the reference server 4 vCPU for a "large library" (§8.2 and the install guide would follow);
 - **(c)** keep the target and keep optimizing in a later step.
 
+> **Decided in [007](007-server-sizing.md):** 2 vCPU is rated for about 150 users, and the 200-user target belongs to
+> the 4 vCPU size (options a and b together). "The minimum server of §8.2" above now lives in §8.3.
+
 ## Neutral review
 
 A fresh agent read only the documentation (requirements, README, the change index, 001, 002, this file and
