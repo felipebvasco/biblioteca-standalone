@@ -241,7 +241,9 @@ def test_queues_page_lists_titles_with_people_waiting(library, worker, member, s
     reserve(bia, library, single)
 
     url = reverse("library-queues")
-    lines = staff.get(url).json()
+    page = staff.get(url).json()
+    assert page["count"] == len(page["results"])  # 50 per page
+    lines = page["results"]
     assert [(entry["item"]["kind"], entry["waiting"]) for entry in lines] == [
         ("book", 2),
         ("issue", 1),
@@ -257,5 +259,7 @@ def test_queues_page_lists_titles_with_people_waiting(library, worker, member, s
     }
     assert first["next_due"] is not None
     assert lines[1]["item"]["detail"] == "200"
-    assert [entry["item"]["title"] for entry in staff.get(url, {"q": "piau"}).json()] == ["Piauí"]
+    assert [
+        entry["item"]["title"] for entry in staff.get(url, {"q": "piau"}).json()["results"]
+    ] == ["Piauí"]
     assert client_for(member).get(url).status_code == 403

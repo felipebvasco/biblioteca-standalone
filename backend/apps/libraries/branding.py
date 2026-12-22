@@ -132,7 +132,7 @@ def accent(library: Library | None) -> str | None:
 @transaction.atomic
 def save_branding(library: Library, by, request: HttpRequest | None, data: dict) -> Library:
     """data: validated display_name and primary_color ("" = back to the Hub's)."""
-    library = Library.objects.select_for_update().get(pk=library.pk)
+    library = Library.objects.select_for_update(no_key=True).get(pk=library.pk)
     changes = {
         field: [getattr(library, field) or None, data[field] or None]
         for field in ("display_name", "primary_color")
@@ -192,7 +192,7 @@ def logo_png(raw: bytes) -> bytes:
 @transaction.atomic
 def set_logo(library: Library, by, request: HttpRequest | None, raw: bytes) -> Library:
     png = logo_png(raw)
-    library = Library.objects.select_for_update().get(pk=library.pk)
+    library = Library.objects.select_for_update(no_key=True).get(pk=library.pk)
     old = library.logo.name
     library.logo_version += 1
     library.logo.save(f"library-{library.pk}-{library.logo_version}.png", ContentFile(png), False)
@@ -206,7 +206,7 @@ def set_logo(library: Library, by, request: HttpRequest | None, raw: bytes) -> L
 
 @transaction.atomic
 def remove_logo(library: Library, by, request: HttpRequest | None) -> bool:
-    library = Library.objects.select_for_update().get(pk=library.pk)
+    library = Library.objects.select_for_update(no_key=True).get(pk=library.pk)
     if not library.logo:
         return False
     old, storage = library.logo.name, library.logo.storage

@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import CharField, Count, OuterRef, Q, Subquery, Value
+from django.db.models import CharField, Count, Exists, IntegerField, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
@@ -16,7 +16,7 @@ from apps.libraries.access import staff_role_in
 from apps.libraries.views import LibraryScopedMixin
 
 from . import covers, services
-from .models import AgeRating, CopyCondition, Issue, Magazine
+from .models import AgeRating, Copy, CopyCondition, Genre, Issue, Magazine
 from .serializers import (
     CopyCreateSerializer,
     CopySerializer,
@@ -27,10 +27,13 @@ from .serializers import (
     MagazineWriteSerializer,
 )
 from .views import (
-    BookPagination,
+    CatalogPagination,
     StaffMixin,
+    count_copies,
     error,
-    held_copy_ids,
+    fill_page,
+    free_copy_q,
+    has_free_copy,
     loan_summary,
     local_only_impact,
     local_only_now,
@@ -44,8 +47,11 @@ GOOD = CopyCondition.GOOD
 
 
 def with_magazine_counts(queryset):
-    active_issue = Q(issues__is_active=True)
-    active_copy = active_issue & Q(issues__copies__is_active=True)
+    issues = Issue.objects.filter(magazine=OuterRef("pk"), is_active=True)
+    issues_count = issues.order_by().values("magazine").annotate(n=Count("id")).values("n")[:1]
+    copies = Copy.objects.filter(
+        issue__magazine=OuterRef("pk"), issue__is_active=True, is_active=True
+    )
     newest_cover = (
         Issue.objects.filter(magazine=OuterRef("pk"), is_active=True)
         .exclude(cover="")
@@ -53,30 +59,20 @@ def with_magazine_counts(queryset):
         .values("cover")[:1]
     )
     return queryset.annotate(
-        issues_count=Count("issues", filter=active_issue, distinct=True),
-        copies_total=Count("issues__copies", filter=active_copy, distinct=True),
-        copies_available=Count(
-            "issues__copies",
-            filter=active_copy
-            & Q(issues__copies__condition=GOOD)
-            & ~Q(issues__copies__id__in=held_copy_ids()),
-            distinct=True,
-        ),
+        issues_count=Coalesce(Subquery(issues_count, output_field=IntegerField()), 0),
+        copies_total=count_copies(copies, "issue__magazine"),
+        copies_available=count_copies(copies.filter(free_copy_q()), "issue__magazine"),
         latest_cover=Coalesce(Subquery(newest_cover), Value(""), output_field=CharField()),
     )
 
 
 def with_issue_counts(queryset):
-    active = Q(copies__is_active=True)
     # Ordered explicitly: Django drops Meta.ordering from GROUP BY queries, so the
     # annotation alone would return issues in no defined order instead of newest first.
+    copies = Copy.objects.filter(issue=OuterRef("pk"), is_active=True)
     return queryset.order_by(*Issue._meta.ordering).annotate(
-        copies_total=Count("copies", filter=active, distinct=True),
-        copies_available=Count(
-            "copies",
-            filter=active & Q(copies__condition=GOOD) & ~Q(copies__id__in=held_copy_ids()),
-            distinct=True,
-        ),
+        copies_total=count_copies(copies, "issue"),
+        copies_available=count_copies(copies.filter(free_copy_q()), "issue"),
     )
 
 
@@ -100,27 +96,41 @@ class MagazineListCreate(LibraryScopedMixin, APIView):
         query = params.get("q", "").strip()
         if query:
             digits = "".join(c for c in query if c.isdigit() or c in "xX").upper()
+            # Issues and genres through EXISTS: joins would repeat magazines (DISTINCT).
+            headline = Issue.objects.filter(magazine=OuterRef("pk"), headline__icontains=query)
+            genre = Genre.objects.filter(magazines=OuterRef("pk")).filter(
+                Q(name_pt__icontains=query) | Q(name_en__icontains=query)
+            )
             match = (
                 Q(title__icontains=query)
                 | Q(publisher__icontains=query)
-                | Q(issues__headline__icontains=query)
-                | Q(genres__name_pt__icontains=query)
-                | Q(genres__name_en__icontains=query)
+                | Exists(headline)
+                | Exists(genre)
             )
             if len(digits) >= 7:
                 match |= Q(issn__contains=digits)
             magazines = magazines.filter(match)
         if params.get("genre", "").isdigit():
-            magazines = magazines.filter(genres__id=int(params["genre"]))
+            magazines = magazines.filter(
+                Exists(
+                    Magazine.genres.through.objects.filter(
+                        magazine=OuterRef("pk"), genre=params["genre"]
+                    )
+                )
+            )
         if params.get("age_max") in {c.value for c in AgeRating}:
             magazines = magazines.filter(age_rating__in=ratings_up_to(params["age_max"]))
-        magazines = with_magazine_counts(magazines.distinct())
         if params.get("available") == "1":
-            magazines = magazines.filter(copies_available__gt=0).exclude(
+            magazines = magazines.filter(has_free_copy(issue__magazine=OuterRef("pk"))).exclude(
                 rule_profile__is_active=True, rule_profile__local_only=True
             )
-        paginator = BookPagination()
+        paginator = CatalogPagination()
         page = paginator.paginate_queryset(magazines.order_by("title", "id"), request, view=self)
+        page = fill_page(
+            page,
+            with_magazine_counts(Magazine.objects.all()),
+            ("issues_count", "copies_total", "copies_available", "latest_cover"),
+        )
         data = MagazineListSerializer(page, many=True, context={"request": request}).data
         response = paginator.get_paginated_response(data)
         response.data["library"] = {"id": library.pk, "name": library.name, "is_staff": is_staff}

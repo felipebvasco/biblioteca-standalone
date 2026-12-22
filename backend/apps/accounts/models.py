@@ -2,8 +2,9 @@ from datetime import date
 
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
+from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.db import models
-from django.db.models.functions import Lower
+from django.db.models.functions import Lower, Upper
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -119,6 +120,13 @@ class User(AbstractBaseUser, PermissionsMixin):
         verbose_name_plural = _("users")
         constraints = [
             models.UniqueConstraint(Lower("email"), name="accounts_user_email_ci_unique"),
+        ]
+        indexes = [
+            # Staff find people by name (icontains): see catalog.models.trigram_index.
+            GinIndex(
+                OpClass(Upper("full_name"), name="gin_trgm_ops"), name="accounts_user_name_trgm"
+            ),
+            models.Index(fields=["full_name"], name="accounts_user_name_order"),
         ]
 
     def __str__(self) -> str:

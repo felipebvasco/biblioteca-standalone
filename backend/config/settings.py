@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "rest_framework",
     "axes",
     "apps.core",
@@ -49,6 +50,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "apps.core.request_cache.RequestCacheMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -83,6 +85,21 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 # Database: PostgreSQL, configured through DATABASE_URL.
 DATABASES = {"default": env.db("DATABASE_URL")}
+# Keep each worker's database connection open between requests (seconds; 0 = close after
+# every request). Health checks drop a connection the database closed.
+DATABASES["default"]["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=60)
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+
+# One cache for every gunicorn process (in the database: no extra service): login limits per
+# IP, the dashboard numbers and list counts, cover upload tokens. A per-process cache would
+# multiply the limits by the number of processes and give each process its own numbers.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "app_cache",
+        "OPTIONS": {"MAX_ENTRIES": 20_000, "CULL_FREQUENCY": 4},
+    }
+}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Authentication
@@ -149,7 +166,9 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.ScopedRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "auth_login": "30/minute",
+        # Per client IP. Raise it when many members log in from one shared address
+        # (e.g. a school network behind one public IP).
+        "auth_login": env("LOGIN_RATE_PER_IP", default="30/minute"),
         "auth_email": "10/hour",
         "cep": "60/minute",
         "isbn": "60/minute",

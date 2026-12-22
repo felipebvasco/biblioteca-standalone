@@ -45,9 +45,14 @@ function query(filters: AuditFilters): string {
   return text ? `?${text}` : ''
 }
 
+/** The count stops at 10,000 (count_capped): past that, filters narrow the list. */
+export interface AuditPage extends Page<AuditRow> {
+  count_capped?: boolean
+}
+
 export const auditApi = {
   library: (filters: AuditFilters) =>
-    api<Page<AuditRow>>(`/library/audit/${query(filters)}`),
+    api<AuditPage>(`/library/audit/${query(filters)}`),
   libraryOptions: () =>
     api<{ categories: AuditCategory[] }>(`/library/audit/options/`),
 }

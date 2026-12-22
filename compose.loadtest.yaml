@@ -1,0 +1,41 @@
+# Load-test stack (requirements §8.1): the API under gunicorn with DEBUG off, on the minimum
+# server of §8.2. The containers share the same 2 CPU cores (cpuset), as on a real
+# 2 vCPU server, and their memory limits add up to 4 GB.
+# Used with compose.yaml, without the frontend and Mailpit:
+#   docker compose -f compose.yaml -f compose.loadtest.yaml up -d --build db backend scheduler
+# Until the production compose (roadmap step 6) exists, this is the "production setup"
+# the load test runs against. See loadtest/README.md.
+
+services:
+  db:
+    cpuset: "0,1"
+    mem_limit: 1536m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=384MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - max_connections=60
+      # Per-query totals for the run report (SELECT ... FROM pg_stat_statements).
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+
+  backend:
+    # 2 cores: 5 processes (2 x cores + 1) with 4 threads each (threads wait on the database).
+    command: >
+      gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 5 --threads 4
+      --worker-class gthread --timeout 60 --keep-alive 30
+    environment:
+      DJANGO_DEBUG: "False"
+      # All Locust users come from one address.
+      LOGIN_RATE_PER_IP: 10000/minute
+    cpuset: "0,1"
+    mem_limit: 2304m
+
+  scheduler:
+    cpuset: "0,1"
+    mem_limit: 256m

@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { CopyCondition } from './catalog'
+import type { CopyCondition, Page } from './catalog'
 import type { FineStatus, StaffFine } from './fines'
 
 export type LoanStatus = 'requested' | 'active' | 'returned' | 'cancelled' | 'expired' | 'lost'
@@ -221,6 +221,13 @@ export interface ConditionEntry {
 
 const lib = '/library'
 
+/** The most urgent 30 of each list, with the totals (all of them: Empréstimos page). */
+export interface CirculationOverview {
+  pickups: StaffLoan[]
+  overdue: StaffLoan[]
+  totals: { pickups: number; overdue: number }
+}
+
 export const loansApi = {
   mine: (scope: 'current' | 'history' = 'current') =>
     api<Loan[]>(`/loans/${scope === 'history' ? '?scope=history' : ''}`),
@@ -241,8 +248,12 @@ export const loansApi = {
     api<StaffReservation[]>(
       `${lib}/${kind === 'book' ? 'books' : 'issues'}/${itemId}/queue/`,
     ),
-  queues: (q: string) =>
-    api<QueueSummary[]>(`${lib}/queues/${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  /** 50 lines per page, longest wait first. */
+  queues: (q: string, page = 1) => {
+    const params = new URLSearchParams({ page: String(page) })
+    if (q) params.set('q', q)
+    return api<Page<QueueSummary>>(`${lib}/queues/?${params}`)
+  },
   removeFromLine: (reservationId: number) =>
     api<void>(`${lib}/reservations/${reservationId}/remove/`, 'POST'),
   settings: () => api<LoanSettings>(`${lib}/loan-settings/`),
@@ -277,7 +288,7 @@ export const loansApi = {
     return api<LibraryMembersPage>(`${lib}/members/${query ? `?${query}` : ''}`)
   },
   overview: () =>
-    api<{ pickups: StaffLoan[]; overdue: StaffLoan[] }>(`${lib}/circulation/`),
+    api<CirculationOverview>(`${lib}/circulation/`),
   findMembers: (q: string) =>
     api<{ id: number; full_name: string; cpf: string; card_match?: boolean }[]>(
       `${lib}/circulation/members/?q=${encodeURIComponent(q)}`,

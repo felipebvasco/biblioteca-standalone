@@ -118,6 +118,10 @@ class LibraryMember(models.Model):
     is_active = models.BooleanField(_("active"), default=True)
     joined_at = models.DateTimeField(_("joined at"), auto_now_add=True)
     left_at = models.DateTimeField(_("left at"), null=True, blank=True)
+    # All-time totals for the staff Membros page (see member_totals.py).
+    loans_total = models.PositiveIntegerField(_("loans picked up"), default=0)
+    reservations_total = models.PositiveIntegerField(_("places taken in a line"), default=0)
+    last_loan_at = models.DateTimeField(_("last pickup"), null=True, blank=True)
 
     class Meta:
         verbose_name = _("member")

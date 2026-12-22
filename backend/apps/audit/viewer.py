@@ -298,7 +298,7 @@ def describe_targets(events: list[AuditEvent]) -> dict[tuple, str]:
 
 
 def _people_ids(event: AuditEvent) -> list[int]:
-    ids = [i for i in event.metadata.get("user_ids", []) if isinstance(i, int)]
+    ids = [i for i in event.metadata.get("user_ids", []) if isinstance(i, int)][:NAMES_SHOWN]
     member = event.metadata.get("member")
     return ids + ([member] if isinstance(member, int) else [])
 
@@ -455,11 +455,20 @@ def _screen(view: str) -> str:
     return str(labels.get(view, view))
 
 
+# An export lists everyone in it (20,000 loans): the viewer names the first ones only, so a
+# page of 50 events stays small. The record itself keeps every id.
+NAMES_SHOWN = 20
+
+
 def _people(ids: list[int], names: dict[int, str]) -> tuple[str, str]:
-    """(full list of names, short count) for a list of person ids."""
-    shown = [names.get(pk, _("(account removed)")) for pk in ids]
+    """(names, the first NAMES_SHOWN and how many more; short count) for person ids."""
+    shown = [names.get(pk, _("(account removed)")) for pk in ids[:NAMES_SHOWN]]
     count = ngettext("%(count)d person", "%(count)d people", len(ids)) % {"count": len(ids)}
-    return ", ".join(shown), count
+    text = ", ".join(shown)
+    if len(ids) > NAMES_SHOWN:
+        more = len(ids) - NAMES_SHOWN
+        text += " " + ngettext("and %(count)d more", "and %(count)d more", more) % {"count": more}
+    return text, count
 
 
 # Every metadata key details() names itself. Other keys must be fields of _model_for(action)

@@ -5,6 +5,9 @@ import requests
 
 from apps.catalog import isbn
 
+# Lookups are cached in the shared cache, a database table.
+pytestmark = pytest.mark.django_db
+
 
 @pytest.mark.parametrize(
     "value, expected",

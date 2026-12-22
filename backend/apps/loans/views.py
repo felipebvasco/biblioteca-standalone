@@ -1,5 +1,6 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, F, Min, Q
 from django.db.models.functions import Coalesce
@@ -8,6 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework import status
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -16,6 +18,7 @@ from rest_framework.views import APIView
 from apps.audit.log import record
 from apps.audit.models import Action
 from apps.catalog.models import Book, Copy, CopyCondition, Issue, Magazine
+from apps.core.pagination import COUNT_SECONDS, fill_page
 from apps.fines.serializers import FINE_RELATED, StaffFineSerializer
 from apps.fines.services import unsettled_fines
 from apps.libraries import cards
@@ -354,7 +357,10 @@ class StaffMixin(LibraryScopedMixin):
 
 
 class CirculationOverview(StaffMixin, APIView):
-    """Requests waiting for pickup and overdue loans: the counter's to-do list."""
+    """Requests waiting for pickup and overdue loans: the counter's to-do list. The most
+    urgent OVERVIEW_LIMIT of each, with the totals; the Empréstimos page lists them all."""
+
+    OVERVIEW_LIMIT = 30
 
     def get(self, request: Request) -> Response:
         library = self.get_library()
@@ -364,10 +370,12 @@ class CirculationOverview(StaffMixin, APIView):
             "hold_until", "requested_at"
         )
         overdue = loans.filter(status=LoanStatus.ACTIVE, due_date__lt=today).order_by("due_date")
+        limit = self.OVERVIEW_LIMIT
         return Response(
             {
-                "pickups": StaffLoanSerializer(pickups, many=True).data,
-                "overdue": StaffLoanSerializer(overdue, many=True).data,
+                "pickups": StaffLoanSerializer(pickups[:limit], many=True).data,
+                "overdue": StaffLoanSerializer(overdue[:limit], many=True).data,
+                "totals": {"pickups": pickups.count(), "overdue": overdue.count()},
             }
         )
 
@@ -385,7 +393,12 @@ def library_loans(library, params) -> tuple:
         "soon": on_loan & Q(due_date__gte=today, due_date__lte=today + timedelta(days=2)),
         "overdue": on_loan & Q(due_date__lt=today),
     }
-    counts = {key: open_loans.filter(match).count() for key, match in groups.items()}
+    # Every count in one pass over the open loans.
+    counts = (
+        Loan.objects.filter(library=library)
+        .filter(open_loan_q())
+        .aggregate(**{key: Count("id", filter=match) for key, match in groups.items()})
+    )
 
     loans = open_loans.filter(groups.get(params.get("status", "all"), Q()))
     query = params.get("q", "").strip()
@@ -445,7 +458,12 @@ class LibraryLoansExport(StaffMixin, APIView):
         chosen = request.query_params.get("status", "all")
         if chosen not in exports.FILTERS:
             chosen = "all"
-        loans = list(library_loans(library, request.query_params)[0])
+        # Only what the export prints: thousands of rows, without the page's extra joins.
+        loans = list(
+            library_loans(library, request.query_params)[0]
+            .select_related(None)
+            .values(*exports.EXPORT_VALUES)
+        )
         language = request.user.language or None
         if kind == "csv":
             content = exports.loans_csv(loans, library, language)
@@ -462,7 +480,7 @@ class LibraryLoansExport(StaffMixin, APIView):
             report="loans",
             format=kind,
             filter=chosen,
-            user_ids=sorted({loan.member_id for loan in loans}),
+            user_ids=sorted({loan["member_id"] for loan in loans}),
         )
         stamp = timezone.localdate().isoformat()
         response = HttpResponse(content, content_type=content_type)
@@ -600,57 +618,98 @@ class ItemQueue(StaffMixin, APIView):
         return Response(StaffReservationSerializer(line, many=True).data)
 
 
+def copy_stats(field: str, ids) -> dict[int, dict]:
+    """Copies of these books (field "book_id") or issues ("issue_id"), counted in two queries:
+    {item id: {"total", "free", "on_loan", "awaiting_pickup", "unavailable", "next_due"}}."""
+    from django.db.models import Count, Exists, OuterRef
+
+    if not ids:
+        return {}
+    held = Loan.objects.filter(copy=OuterRef("pk")).filter(open_loan_q())
+    copies = (
+        Copy.objects.filter(**{f"{field}__in": ids, "is_active": True})
+        .annotate(held=Exists(held))
+        .values(field)
+        .annotate(
+            total=Count("id"),
+            free=Count("id", filter=Q(condition=CopyCondition.GOOD, held=False)),
+            unavailable=Count("id", filter=~Q(condition=CopyCondition.GOOD)),
+        )
+    )
+    stats = {
+        row[field]: {**row, "on_loan": 0, "awaiting_pickup": 0, "next_due": None} for row in copies
+    }
+    loans = (
+        Loan.objects.filter(**{f"copy__{field}__in": ids, "copy__is_active": True})
+        .filter(open_loan_q())
+        .values(f"copy__{field}")
+        .annotate(
+            on_loan=Count("id", filter=Q(status=LoanStatus.ACTIVE)),
+            awaiting_pickup=Count("id", filter=Q(status=LoanStatus.REQUESTED)),
+            next_due=Min("due_date", filter=Q(status=LoanStatus.ACTIVE)),
+        )
+    )
+    for row in loans:
+        entry = stats.setdefault(row[f"copy__{field}"], {"total": 0, "free": 0, "unavailable": 0})
+        entry.update(
+            on_loan=row["on_loan"],
+            awaiting_pickup=row["awaiting_pickup"],
+            next_due=row["next_due"],
+        )
+    return stats
+
+
+class QueuePagination(PageNumberPagination):
+    page_size = 50
+
+
 class LibraryQueues(StaffMixin, APIView):
-    """Every book and magazine issue with people in line, longest wait first (staff)."""
+    """Every book and magazine issue with people in line, longest wait first (staff),
+    50 per page. A fixed number of queries whatever the number of lines."""
 
     def get(self, request: Request) -> Response:
+        from django.db.models import Count
+
         library = self.get_library()
-        waiting = Reservation.objects.filter(
-            library=library, status=ReservationStatus.WAITING
-        ).select_related("book", "issue__magazine")
+        waiting = Reservation.objects.filter(library=library, status=ReservationStatus.WAITING)
         query = request.query_params.get("q", "").strip()
         if query:
             waiting = waiting.filter(
                 Q(book__title__icontains=query) | Q(issue__magazine__title__icontains=query)
             )
-        lines: dict = {}
-        for reservation in waiting:
-            key = (
-                ("book", reservation.book_id)
-                if reservation.book_id
-                else ("issue", reservation.issue_id)
-            )
-            line = lines.setdefault(
-                key,
-                {"book": reservation.book, "issue": reservation.issue, "waiting": 0, "since": None},
-            )
-            line["waiting"] += 1
-            if line["since"] is None or reservation.created_at < line["since"]:
-                line["since"] = reservation.created_at
+        lines = (
+            waiting.values("book_id", "issue_id")
+            .annotate(waiting=Count("id"), since=Min("created_at"))
+            .order_by("since", "book_id", "issue_id")
+        )
+        paginator = QueuePagination()
+        page = paginator.paginate_queryset(lines, request, view=self) or []
+        book_ids = [line["book_id"] for line in page if line["book_id"]]
+        issue_ids = [line["issue_id"] for line in page if line["issue_id"]]
+        books = Book.objects.in_bulk(book_ids)
+        issues = Issue.objects.select_related("magazine").in_bulk(issue_ids)
+        stats = {
+            "book": copy_stats("book_id", book_ids),
+            "issue": copy_stats("issue_id", issue_ids),
+        }
+        empty = {"total": 0, "free": 0, "on_loan": 0, "awaiting_pickup": 0, "unavailable": 0}
         results = []
-        for line in lines.values():
-            book, issue = line["book"], line["issue"]
-            copies = Copy.objects.filter(**({"book": book} if book else {"issue": issue}))
-            active = copies.filter(is_active=True)
-            held = Loan.objects.filter(copy__in=active).filter(open_loan_q())
-            on_loan = held.filter(status=LoanStatus.ACTIVE)
+        for line in page:
+            if line["book_id"]:
+                numbers = stats["book"].get(line["book_id"], {})
+            else:
+                numbers = stats["issue"].get(line["issue_id"], {})
+            numbers = {**empty, **numbers}
             results.append(
                 {
-                    "item": item_dict(book, issue),
+                    "item": item_dict(books.get(line["book_id"]), issues.get(line["issue_id"])),
                     "waiting": line["waiting"],
                     "waiting_since": line["since"],
-                    "copies": {
-                        "total": active.count(),
-                        "free": services.free_copies(copies).count(),
-                        "on_loan": on_loan.count(),
-                        "awaiting_pickup": held.filter(status=LoanStatus.REQUESTED).count(),
-                        "unavailable": active.exclude(condition=CopyCondition.GOOD).count(),
-                    },
-                    "next_due": on_loan.aggregate(next=Min("due_date"))["next"],
+                    "copies": {key: numbers[key] for key in empty},
+                    "next_due": numbers.get("next_due"),
                 }
             )
-        results.sort(key=lambda entry: entry["waiting_since"])
-        return Response(results)
+        return paginator.get_paginated_response(results)
 
 
 class StaffRemoveFromLine(StaffMixin, APIView):
@@ -740,13 +799,12 @@ class LibraryMembers(StaffMixin, APIView):
         "name": "user__full_name",
         "loans": "loans_total",
         "reservations": "reservations_total",
-        "last_loan": "last_loan",
+        "last_loan": "last_loan_at",
         "joined": "joined_at",
     }
 
     def get(self, request: Request) -> Response:
-        from django.db.models import Count, Exists, IntegerField, Max, OuterRef, Subquery, Sum
-        from django.db.models.functions import Coalesce as C
+        from django.db.models import Exists, OuterRef, Subquery, Sum
 
         from apps.accounts.models import ADULT_AGE
         from apps.catalog.views import BookPagination
@@ -772,49 +830,70 @@ class LibraryMembers(StaffMixin, APIView):
                 .values("v")[:1]
             )
 
-        picked_up = Loan.objects.filter(picked_up_at__isnull=False)
-        members = (
-            LibraryMember.objects.filter(library=library, is_active=True)
-            .select_related("user")
-            .annotate(
-                loans_total=C(per_member(picked_up, Count("id")), 0, output_field=IntegerField()),
-                reservations_total=C(
-                    per_member(Reservation.objects.all(), Count("id")),
-                    0,
-                    output_field=IntegerField(),
-                ),
-                last_loan=per_member(picked_up, Max("picked_up_at")),
-                owed=per_member(
-                    Fine.objects.filter(status__in=[FineStatus.OPEN, FineStatus.PENDING]),
-                    Sum("amount"),
-                ),
-                is_late=Exists(
-                    Loan.objects.filter(
-                        library=library,
-                        member=OuterRef("user"),
-                        status=LoanStatus.ACTIVE,
-                        due_date__lt=today,
-                    )
-                ),
-                is_blocked=Exists(
-                    MemberBlock.objects.filter(library=library, user=OuterRef("user")).filter(
-                        MemberBlock.active_q(today)
-                    )
-                ),
-            )
+        # Totals and the last pickup are kept on the membership (member_totals.py); what
+        # needs attention now is computed for the page shown only.
+        members = LibraryMember.objects.filter(library=library, is_active=True).select_related(
+            "user"
+        )
+        attention = LibraryMember.objects.annotate(
+            owed=per_member(
+                Fine.objects.filter(status__in=[FineStatus.OPEN, FineStatus.PENDING]),
+                Sum("amount"),
+            ),
+            is_late=Exists(
+                Loan.objects.filter(
+                    library=library,
+                    member=OuterRef("user"),
+                    status=LoanStatus.ACTIVE,
+                    due_date__lt=today,
+                )
+            ),
+            is_blocked=Exists(
+                MemberBlock.objects.filter(library=library, user=OuterRef("user")).filter(
+                    MemberBlock.active_q(today)
+                )
+            ),
         )
         adult_born_by = months_ago(today, ADULT_AGE * 12)
-        active = Q(last_loan__date__gte=since)
+        # Filters and counts start from the loans, fines and blocks (few rows, indexed), never
+        # from per-member subqueries over every member: those only fill the page shown.
+        start = timezone.make_aware(datetime.combine(since, time.min))
+        # Read as id lists first (a few thousand at most): as subqueries, PostgreSQL walked
+        # the members in page order probing each one, seconds deep into the list.
+        late = set(
+            Loan.objects.filter(
+                library=library, status=LoanStatus.ACTIVE, due_date__lt=today
+            ).values_list("member_id", flat=True)
+        )
+        owing = set(
+            Fine.objects.filter(
+                library=library, status__in=[FineStatus.OPEN, FineStatus.PENDING], amount__gt=0
+            ).values_list("member_id", flat=True)
+        )
+        blocked = set(
+            MemberBlock.objects.filter(library=library)
+            .filter(MemberBlock.active_q(today))
+            .values_list("user_id", flat=True)
+        )
+        active = Q(last_loan_at__gte=start)
         groups = {
             "all": Q(),
             "active": active,
-            "late": Q(is_late=True),
-            "fines": Q(owed__gt=0),
-            "blocked": Q(is_blocked=True),
+            "late": Q(user_id__in=late),
+            "fines": Q(user_id__in=owing),
+            "blocked": Q(user_id__in=blocked),
             "minor": Q(user__birth_date__gt=adult_born_by),
-            "inactive": ~active | Q(last_loan__isnull=True),
+            "inactive": ~active | Q(last_loan_at__isnull=True),
         }
-        counts = {key: members.filter(match).count() for key, match in groups.items()}
+        # Every group counted in one pass over the members, kept for a minute (the tabs are
+        # read on every page turn, sort and search; the rows themselves are always current).
+        counts_key = f"members-tabs:{library.pk}:{today}:{since}"
+        counts = cache.get(counts_key)
+        if counts is None:
+            counts = members.aggregate(
+                **{key: Count("pk", filter=match) for key, match in groups.items()}
+            )
+            cache.set(counts_key, counts, COUNT_SECONDS)
 
         chosen = params.get("filter", "all")
         members = members.filter(groups.get(chosen, Q()))
@@ -840,6 +919,7 @@ class LibraryMembers(StaffMixin, APIView):
         paginator = BookPagination()
         paginator.page_size = 50
         page = paginator.paginate_queryset(members, request, view=self)
+        page = fill_page(page, attention, ("owed", "is_late", "is_blocked"))
         rows = [
             {
                 "id": m.user_id,
@@ -849,10 +929,12 @@ class LibraryMembers(StaffMixin, APIView):
                 "is_late": m.is_late,
                 "is_blocked": m.is_blocked,
                 "owed": str(m.owed) if m.owed else None,
-                "is_active": bool(m.last_loan and timezone.localtime(m.last_loan).date() >= since),
+                "is_active": bool(
+                    m.last_loan_at and timezone.localtime(m.last_loan_at).date() >= since
+                ),
                 "loans_total": m.loans_total,
                 "reservations_total": m.reservations_total,
-                "last_loan": timezone.localtime(m.last_loan).date() if m.last_loan else None,
+                "last_loan": timezone.localtime(m.last_loan_at).date() if m.last_loan_at else None,
                 "joined_at": timezone.localtime(m.joined_at).date(),
             }
             for m in page

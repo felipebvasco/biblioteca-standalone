@@ -204,7 +204,11 @@ describe('loans', () => {
     const fetchMock = mockApi({
       'GET /api/auth/me/': { body: WORKER },
       'GET /api/library/circulation/': () => ({
-        body: { pickups: picked ? [] : [pending], overdue: [] },
+        body: {
+          pickups: picked ? [] : [pending],
+          overdue: [],
+          totals: { pickups: picked ? 0 : 1, overdue: 0 },
+        },
       }),
       'POST /api/library/loans/30/pickup/': () => {
         picked = true

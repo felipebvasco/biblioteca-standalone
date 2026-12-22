@@ -83,7 +83,7 @@ def save_dpo(
 ) -> DataProtectionOfficer:
     """data: validated name, email and phone (digits)."""
     # Lock the library row: two first saves at once must not both create one.
-    Library.objects.select_for_update().get(pk=library.pk)
+    Library.objects.select_for_update(no_key=True).get(pk=library.pk)
     dpo = DataProtectionOfficer.objects.filter(library=library).first()
     fields = ("name", "email", "phone")
     if dpo is None:

@@ -4,12 +4,12 @@ from datetime import timedelta
 
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.pagination import CappedPagination
 from apps.libraries.access import MANAGEMENT_ROLES, HasLibraryRole, staff_role_in
 from apps.libraries.models import StaffRole
 from apps.libraries.views import LibraryScopedMixin
@@ -22,8 +22,9 @@ VIEW_RECORD_WINDOW = timedelta(minutes=10)
 FILTER_KEYS = ("start", "end", "category", "action", "person")
 
 
-class AuditPagination(PageNumberPagination):
+class AuditPagination(CappedPagination):
     page_size = 50
+    count_cap = 10_000
 
 
 def _is_owner(request: Request, library) -> bool:

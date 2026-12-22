@@ -9,6 +9,7 @@ any direct request, so nobody jumps the line.
 import logging
 
 from django.db import models, transaction
+from django.db.models import F
 from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.translation import gettext as _
@@ -35,8 +36,9 @@ logger = logging.getLogger(__name__)
 
 
 def settings_for(library: Library) -> LoanSettings:
-    rules, _created = LoanSettings.objects.get_or_create(library=library)
-    return rules
+    from .rules import general_rules
+
+    return general_rules(library)
 
 
 def open_loans(member, library: Library):
@@ -98,8 +100,10 @@ def _item_filter(item: Book | Issue) -> dict:
 
 
 def lock_library(library: Library) -> None:
-    """Serialize everything that hands out copies in a library (requests, the lines)."""
-    Library.objects.select_for_update().get(pk=library.pk)
+    """Serialize everything that hands out copies in a library (requests, the lines).
+    FOR NO KEY UPDATE: it waits only for other holders of this lock, never blocks the
+    inserts that reference the library (loans, audit events take FOR KEY SHARE)."""
+    Library.objects.select_for_update(no_key=True).get(pk=library.pk)
 
 
 def free_copies(copies):
@@ -120,18 +124,26 @@ def local_only_violation() -> RuleViolation:
     )
 
 
-def borrow_block(member, item: Book | Issue) -> RuleViolation | None:
-    """Why the member cannot borrow the item right now, or None."""
+def borrow_block(member, item: Book | Issue, member_checks: dict | None = None):
+    """Why the member cannot borrow the item right now (a RuleViolation), or None.
+    `member_checks`: a dict kept by the caller so that listing many items of one member
+    runs the member's checks (overdue, fines, blocks, limit) once."""
     library, rated, _active, _copies = item_parts(item)
     if rules_for(item).local_only:
         return local_only_violation()
     if is_age_restricted(member, rated):
         return RuleViolation("age_restricted", _("This item is not available for your age."))
+    key = (member.pk, library.pk)
+    if member_checks is not None and key in member_checks:
+        return member_checks[key]
     try:
         _check_member_can_borrow(member, library, settings_for(library))
+        block = None
     except RuleViolation as exc:
-        return exc
-    return None
+        block = exc
+    if member_checks is not None:
+        member_checks[key] = block
+    return block
 
 
 def _hold(member, library: Library, copy: Copy, rules: LoanSettings) -> Loan:
@@ -307,7 +319,11 @@ def reserve(member, item: Book | Issue) -> Reservation:
     transaction.on_commit(lambda: _record_served(served))
     if free_copies(copies).exists():
         raise RuleViolation("copy_available", _("A copy is available: request the loan instead."))
-    return Reservation.objects.create(member=member, library=library, **_item_filter(item))
+    reservation = Reservation.objects.create(member=member, library=library, **_item_filter(item))
+    LibraryMember.objects.filter(library=library, user=member).update(
+        reservations_total=F("reservations_total") + 1
+    )
+    return reservation
 
 
 @transaction.atomic
@@ -371,6 +387,9 @@ def confirm_pickup(loan_id: int, library: Library, *, by, condition: str, notes:
             "rule_renewals",
             "rule_fine_days",
         ]
+    )
+    LibraryMember.objects.filter(library=library, user_id=loan.member_id).update(
+        loans_total=F("loans_total") + 1, last_loan_at=loan.picked_up_at
     )
     record_condition(
         loan.copy, condition, source=ConditionSource.PICKUP, by=by, loan=loan, notes=notes

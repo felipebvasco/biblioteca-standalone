@@ -22,7 +22,7 @@ def loan_rule(serializer: serializers.Serializer, item) -> dict:
     cache = serializer.context.setdefault("_general_rules", {})
     general = cache.get(item.library_id)
     if general is None:
-        general = cache[item.library_id] = general_rules(item.library)
+        general = cache[item.library_id] = general_rules(item.library_id)
     return differences(rules_for(item, general), general)
 
 
@@ -94,7 +94,7 @@ def library_default_value(serializer: serializers.Serializer, item) -> str:
     """The library's default replacement value, used when the item has none of its own."""
     from apps.loans.rules import general_rules
 
-    return str(general_rules(item.library).default_replacement_value)
+    return str(general_rules(item.library_id).default_replacement_value)
 
 
 class BookDetailSerializer(BookListSerializer):

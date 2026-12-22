@@ -2,12 +2,23 @@ import pytest
 from django.core.cache import cache
 
 
+def _uses_db(request) -> bool:
+    return bool(
+        request.node.get_closest_marker("django_db")
+        or {"db", "transactional_db"} & set(request.fixturenames)
+    )
+
+
 @pytest.fixture(autouse=True)
-def _clear_cache():
-    """Throttle counters live in the cache; start every test from zero."""
-    cache.clear()
+def _clear_cache(request):
+    """Throttle counters live in the cache (a database table); start every test from zero.
+    Tests without the database cannot reach it, and need not."""
+    if not _uses_db(request):
+        yield
+        return
+    request.getfixturevalue("db")
+    cache.clear()  # what a test writes is rolled back with its transaction
     yield
-    cache.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -20,10 +31,7 @@ def _offline_holidays(monkeypatch):
 def _the_library(request):
     """Every installation serves one library: database tests start with it created (as after
     the setup). Tests about an installation not set up yet delete it."""
-    uses_db = request.node.get_closest_marker("django_db") or {"db", "transactional_db"} & set(
-        request.fixturenames
-    )
-    if uses_db:
+    if _uses_db(request):
         request.getfixturevalue("db")
         from apps.libraries.tests.factories import make_library
 

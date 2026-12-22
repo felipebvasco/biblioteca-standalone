@@ -81,6 +81,10 @@ def send(
             },
         )
         footer_text = render_to_string("emails/footer.txt", {"footer": footer}).strip()
+    if to.lower().endswith(".invalid"):
+        # The reserved .invalid domain never receives mail (RFC 2606): test data such as
+        # seed_mass accounts. Skipped instead of failing at the SMTP server.
+        return
     message = EmailMultiAlternatives(
         subject,
         f"{text}\n\n-- \n{footer_text}\n",

@@ -37,7 +37,7 @@ def add_copies(item: Book | Issue, count: int, **copy_data) -> list[Copy]:
         library_id, owner = item.magazine.library_id, {"issue": item}
     else:
         library_id, owner = item.library_id, {"book": item}
-    Library.objects.select_for_update().get(pk=library_id)
+    Library.objects.select_for_update(no_key=True).get(pk=library_id)
     last = Copy.objects.filter(library_id=library_id).aggregate(n=Max("registration_number"))
     start = (last["n"] or 0) + 1
     copies = [

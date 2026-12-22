@@ -1,8 +1,20 @@
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models.functions import Upper
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
+
+
+def trigram_index(field: str, name: str) -> GinIndex:
+    """A pg_trgm index matching Django's icontains on PostgreSQL (UPPER(field) LIKE ...)."""
+    return GinIndex(OpClass(Upper(field), name="gin_trgm_ops"), name=name)
+
+
+def issue_label(number: str) -> str:
+    """How an issue is named: "nº 482" for a number, a named issue as typed."""
+    return f"nº {number}" if number[:1].isdigit() else number
 
 
 class AgeRating(models.TextChoices):
@@ -95,6 +107,15 @@ class Book(models.Model):
         verbose_name = _("book")
         verbose_name_plural = _("books")
         ordering = ["title"]
+        indexes = [
+            # The catalog is listed by title, a page at a time.
+            models.Index(fields=["title", "id"], name="catalog_book_title_order"),
+            # Searches use icontains (UPPER(...) LIKE '%...%'): trigram indexes serve them.
+            trigram_index("title", "catalog_book_title_trgm"),
+            trigram_index("subtitle", "catalog_book_subtitle_trgm"),
+            trigram_index("authors", "catalog_book_authors_trgm"),
+            trigram_index("publisher", "catalog_book_publisher_trgm"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["library", "isbn"],
@@ -151,6 +172,7 @@ class Magazine(models.Model):
         verbose_name = _("magazine")
         verbose_name_plural = _("magazines")
         ordering = ["title"]
+        indexes = [trigram_index("title", "catalog_magazine_title_trgm")]
         constraints = [
             models.UniqueConstraint(
                 fields=["library", "issn"],
@@ -196,7 +218,7 @@ class Issue(models.Model):
     @property
     def label(self) -> str:
         """ "nº 482" for a number; a named issue ("Edição especial") as typed."""
-        return f"nº {self.number}" if self.number[:1].isdigit() else self.number
+        return issue_label(self.number)
 
 
 class CopyCondition(models.TextChoices):

@@ -4,6 +4,7 @@ import {
   Card,
   Group,
   Loader,
+  Pagination,
   SimpleGrid,
   Stack,
   Text,
@@ -25,6 +26,8 @@ import { shortDate } from '../utils/dates'
 import { issueLabel } from '../utils/issues'
 import { itemTitle } from '../utils/loans'
 
+const PAGE_SIZE = 50
+
 /** Staff: every book and magazine issue with people waiting, longest wait first. */
 export function QueuesPage() {
   const { t } = useTranslation()
@@ -33,11 +36,14 @@ export function QueuesPage() {
   const [search, setSearch] = useState('')
   const [q] = useDebouncedValue(search.trim(), 300)
   const [open, setOpen] = useState<QueueSummary | null>(null)
-  const { data: lines, reload } = useApiData(
-    () => loansApi.queues(q),
-    `${q}`,
+  const [page, setPage] = useState(1)
+  const { data, reload } = useApiData(
+    () => loansApi.queues(q, page),
+    `${q}|${page}`,
     { refreshOnFocus: true },
   )
+  const lines = data?.results ?? null
+  const pages = data ? Math.max(1, Math.ceil(data.count / PAGE_SIZE)) : 1
 
   return (
     <Stack py="md">
@@ -53,7 +59,10 @@ export function QueuesPage() {
         placeholder={t('queues.search')}
         aria-label={t('queues.search')}
         value={search}
-        onChange={(e) => setSearch(e.currentTarget.value)}
+        onChange={(e) => {
+          setSearch(e.currentTarget.value)
+          setPage(1)
+        }}
       />
 
       {lines === null ? (
@@ -72,6 +81,9 @@ export function QueuesPage() {
             />
           ))}
         </SimpleGrid>
+      )}
+      {pages > 1 && (
+        <Pagination value={page} onChange={setPage} total={pages} style={{ alignSelf: 'center' }} />
       )}
 
       {open && (

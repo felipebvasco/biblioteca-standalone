@@ -29,7 +29,9 @@ app and uses it only for itself. Derived from the multi-tenant
 - **Painel** (dashboard and reports with PDF/Excel export), **Auditoria** (audit log viewer), **Identidade visual**
   (display name, logo and primary color across the whole app, card, PDFs and emails)
 - Interface in Português (pt-BR) and English, light and dark themes
-- Built for a large library: tested with 50,000 members, 200,000 copies and 200 concurrent users
+- Built for a large library: load-tested with 50,000 members, 200,000 copies and 1,000,000 loans; on a 2-vCPU
+  server the response-time targets hold up to about 150 simultaneous users (details in
+  [docs/changes/003](docs/changes/003-scalability.md))
 - Self-hosted deployment with automatic HTTPS, backups and upgrades
 
 See [docs/requirements.md](docs/requirements.md) for the full requirements.
@@ -90,6 +92,8 @@ docker compose exec backend python manage.py end_guardianships  # delete guardia
 docker compose exec backend python manage.py anonymize_deleted_accounts  # anonymize accounts deleted more than 30 days ago (daily)
 docker compose exec backend python manage.py init_library --help  # create the library (once; until the setup wizard)
 docker compose exec backend python manage.py create_owner --cpf <CPF>  # make someone an owner (recovery when every owner lost access)
+docker compose exec backend python manage.py seed_mass     # "large library" test data (never on a library in use; --remove deletes it)
+docker compose exec backend python manage.py rebuild_member_totals  # recount the Membros totals after loading data outside the app
 # (the scheduler service runs the daily jobs automatically)
 docker compose down                                        # stop (add -v to also wipe the database)
 ```
@@ -119,6 +123,7 @@ backend/    Django + Django REST Framework API
             core (shared helpers)
 frontend/   React + TypeScript (Vite) app with Mantine and i18n (pt-BR / en)
 docs/       requirements and design documents
+loadtest/   Locust scenarios and how to run the load test (loadtest/README.md)
 ```
 
 ## Contributing

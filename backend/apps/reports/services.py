@@ -4,7 +4,7 @@ Every figure comes from data the app already keeps; nothing here writes to the d
 """
 
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from django.db.models import Count, Q, Sum
@@ -24,6 +24,15 @@ from .periods import Period
 
 TOP_LIMIT = 10
 COUNTER_METHODS = (PaymentMethod.CASH, PaymentMethod.PIX, PaymentMethod.CARD)
+
+
+def local_days(field: str, start: date, end: date) -> dict:
+    """`field` within these São Paulo days, as a plain range on the column (an index can
+    serve it, unlike field__date, which converts every row)."""
+    tz = timezone.get_current_timezone()
+    first = datetime.combine(start, time.min, tzinfo=tz)
+    after = datetime.combine(end + timedelta(days=1), time.min, tzinfo=tz)
+    return {f"{field}__gte": first, f"{field}__lt": after}
 
 
 # --- Buckets for the charts ------------------------------------------------------------------
@@ -68,7 +77,7 @@ def _series(counts: dict[date, int | Decimal], start: date, bucket: str, size: i
 
 def _pickups_per_day(library: Library, start: date, end: date) -> dict[date, int]:
     rows = (
-        Loan.objects.filter(library=library, picked_up_at__date__range=(start, end))
+        Loan.objects.filter(library=library, **local_days("picked_up_at", start, end))
         .annotate(day=TruncDate("picked_up_at"))
         .values("day")
         .annotate(n=Count("id"))
@@ -80,7 +89,7 @@ def _paid_fines(library: Library, start: date, end: date):
     # Revenue counts when the money is confirmed: at the counter, or when staff confirm
     # a (simulated) online payment. Both set closed_at.
     return Fine.objects.filter(
-        library=library, status=FineStatus.PAID, closed_at__date__range=(start, end)
+        library=library, status=FineStatus.PAID, **local_days("closed_at", start, end)
     )
 
 
@@ -102,7 +111,7 @@ def _total(queryset) -> Decimal:
 def _joins(library: Library, start: date, end: date) -> list[tuple[date, bool]]:
     """(local join day, was a minor that day) for each membership started in the period."""
     rows = LibraryMember.objects.filter(
-        library=library, joined_at__date__range=(start, end)
+        library=library, **local_days("joined_at", start, end)
     ).values_list("joined_at", "user__birth_date")
     joins = []
     for joined_at, birth_date in rows:
@@ -113,7 +122,7 @@ def _joins(library: Library, start: date, end: date) -> list[tuple[date, bool]]:
 
 
 def _top_items(library: Library, start: date, end: date) -> dict[str, list[dict]]:
-    picked = Loan.objects.filter(library=library, picked_up_at__date__range=(start, end))
+    picked = Loan.objects.filter(library=library, **local_days("picked_up_at", start, end))
     books = [
         {
             "kind": "book",
@@ -147,17 +156,21 @@ def _top_items(library: Library, start: date, end: date) -> dict[str, list[dict]
     return {"all": combined[:TOP_LIMIT], "books": books, "magazines": issues}
 
 
-def overdue_loans(library: Library) -> list[dict]:
-    """Items late right now: member name and card number only, never CPF or contact."""
-    today = timezone.localdate()
-    general = settings_for(library)  # read once, not once per loan
-    loans = list(
-        Loan.objects.select_related(
-            *LOAN_RELATED, "copy__book__rule_profile", "copy__issue__magazine__rule_profile"
-        )
-        .filter(library=library, status=LoanStatus.ACTIVE, due_date__lt=today)
+def overdue_queryset(library: Library):
+    """Loans late right now, the longest overdue first."""
+    return (
+        Loan.objects.select_related(*LOAN_RELATED)
+        .filter(library=library, status=LoanStatus.ACTIVE, due_date__lt=timezone.localdate())
         .order_by("due_date", "member__full_name", "id")
     )
+
+
+def overdue_loans(library: Library, loans=None) -> list[dict]:
+    """Items late right now (all of them, or the given page of overdue_queryset): member
+    name and card number only, never CPF or contact."""
+    today = timezone.localdate()
+    general = settings_for(library)  # read once, not once per loan
+    loans = list(overdue_queryset(library) if loans is None else loans)
     cards = dict(
         LibraryCard.objects.filter(
             library=library,
@@ -231,13 +244,13 @@ def build_report(library: Library, period: Period, *, with_overdue: bool = False
         Fine.objects.filter(
             library=library,
             status=FineStatus.WAIVED,
-            closed_at__date__range=(period.start, period.end),
+            **local_days("closed_at", period.start, period.end),
         )
     )
 
     joins = _joins(library, period.start, period.end)
     joins_before = LibraryMember.objects.filter(
-        library=library, joined_at__date__range=(period.prev_start, period.prev_end)
+        library=library, **local_days("joined_at", period.prev_start, period.prev_end)
     ).count()
     adults = Counter(day for day, minor in joins if not minor)
     minors = Counter(day for day, minor in joins if minor)
