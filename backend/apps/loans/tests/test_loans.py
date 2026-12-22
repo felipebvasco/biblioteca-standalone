@@ -195,6 +195,35 @@ def test_issue_loan(library, worker, member) -> None:
     assert detail["copies_available"] == 0
 
 
+def test_settings_change_is_audited_with_before_and_after(library) -> None:
+    """The form sends every field, money included: only what changed is recorded, and the
+    event is never lost (a Decimal used to make it fail silently)."""
+    manager = make_person(2)
+    give_role(manager, library, StaffRole.MANAGER)
+    client = client_for(manager)
+    form = client.get(reverse("loan-settings")).json()
+    response = client.patch(reverse("loan-settings"), {**form, "loan_days": 14}, format="json")
+    assert response.status_code == 200
+    event = AuditEvent.objects.get(action=Action.LOAN_SETTINGS_UPDATED)
+    assert event.metadata == {"changes": {"loan_days": [7, 14]}}
+
+    client.patch(
+        reverse("loan-settings"),
+        {**form, "loan_days": 14, "default_replacement_value": "65.50"},
+        format="json",
+    )
+    money = AuditEvent.objects.filter(action=Action.LOAN_SETTINGS_UPDATED).latest("id")
+    assert money.metadata == {"changes": {"default_replacement_value": ["50.00", "65.50"]}}
+
+    # Saving with nothing changed records nothing.
+    client.patch(
+        reverse("loan-settings"),
+        {**form, "loan_days": 14, "default_replacement_value": "65.50"},
+        format="json",
+    )
+    assert AuditEvent.objects.filter(action=Action.LOAN_SETTINGS_UPDATED).count() == 2
+
+
 def test_settings_permissions(library, worker) -> None:
     url = reverse("loan-settings")
     assert client_for(worker).get(url).json() == {

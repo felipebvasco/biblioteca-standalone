@@ -83,7 +83,8 @@ export function LibraryMark({ branding }: { branding: Branding }) {
         lh={1.1}
         c="var(--mantine-color-text)"
         truncate
-        maw={260}
+        maw={{ base: 200, sm: 320, md: 480 }}
+        title={branding.name}
         visibleFrom="xs"
       >
         {branding.name}

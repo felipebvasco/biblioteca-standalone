@@ -42,6 +42,9 @@ def test_account_emails_carry_the_library(library) -> None:
     assert "Enviado pelo Hub dos Livros" in html or "Sent by Hub dos Livros" in html
     assert "your libraries in one place" not in html
     assert "+Leitura Brasil" in django_mail.outbox[-1].body  # the text footer too
+    # The subject ends with the library's name, not the software's (change 008).
+    subject = django_mail.outbox[-1].subject
+    assert subject.endswith(" - +Leitura Brasil") and "Hub dos Livros" not in subject
 
 
 def test_staff_invitation_uses_the_display_name(library) -> None:

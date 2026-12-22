@@ -700,7 +700,9 @@
     "skipped": "Não pode pegar agora",
     "remove": "Remover",
     "removed": "{{name}} saiu da fila.",
-    "myEmpty": "Você não está em nenhuma fila. Quando um item estiver sem exemplares livres, entre na fila pela página dele."
+    "myEmpty": "Você não está em nenhuma fila. Quando um item estiver sem exemplares livres, entre na fila pela página dele.",
+    "removeTitle": "Remover {{name}} da fila?",
+    "removeText": "A pessoa perde a posição na fila. Para voltar, ela precisa entrar de novo, no fim da fila."
   },
   "join": {
     "button": "Tornar-se membro",
@@ -1105,7 +1107,9 @@
     "today": "hoje",
     "upcoming": "Próximos feriados e dias especiais",
     "noUpcoming": "Nenhum nos próximos meses.",
-    "memberNote": "Se um prazo seu cair num dia fechado, ele passa para o próximo dia aberto e você recebe um e-mail."
+    "memberNote": "Se um prazo seu cair num dia fechado, ele passa para o próximo dia aberto e você recebe um e-mail.",
+    "removeTitle": "Remover este dia especial?",
+    "removeText": "O dia volta a seguir o horário normal da semana. Prazos que já foram mudados por causa dele continuam como estão."
   },
   "dashboard": {
     "title": "Painel",

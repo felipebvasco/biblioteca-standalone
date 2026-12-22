@@ -8,6 +8,7 @@ import { ApiError } from '../api/client'
 import { loansApi } from '../api/loans'
 import { useApiData } from '../hooks/useApiData'
 import { formatCpf } from '../utils/br'
+import { ConfirmButton } from './ConfirmButton'
 
 interface Props {
   kind: 'book' | 'issue'
@@ -125,14 +126,17 @@ export function QueueModal({ kind, itemId, title, onClose, onChange }: ModalProp
                   </Table.Td>
                   <Table.Td>
                     <Group justify="flex-end">
-                      <Button
+                      <ConfirmButton
                         size="xs"
                         variant="subtle"
                         color="red"
-                        onClick={() => void remove(entry.id, entry.member.full_name)}
+                        title={t('line.removeTitle', { name: entry.member.full_name })}
+                        text={t('line.removeText')}
+                        confirmLabel={t('line.remove')}
+                        onConfirm={() => remove(entry.id, entry.member.full_name)}
                       >
                         {t('line.remove')}
-                      </Button>
+                      </ConfirmButton>
                     </Group>
                   </Table.Td>
                 </Table.Tr>

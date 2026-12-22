@@ -82,7 +82,7 @@ describe('loan rule profiles', () => {
     })
     renderWithProviders(<App />, { route: '/staff/settings' })
     expect(
-      await screen.findByText('empréstimo de 3 dias · sem renovação · multa em 10 dias'),
+      await screen.findByText('Empréstimo de 3 dias · sem renovação · multa em 10 dias'),
     ).toBeInTheDocument()
     expect(screen.getByText('Só consulta local')).toBeInTheDocument()
     expect(screen.getByText('12 itens')).toBeInTheDocument()

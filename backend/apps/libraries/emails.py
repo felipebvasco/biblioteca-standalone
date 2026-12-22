@@ -13,7 +13,7 @@ from .models import MembershipRequest
 
 def send_membership_approved(request: MembershipRequest) -> None:
     library = request.library
-    subject = _("Membership approved at %(library)s - Hub dos Livros")
+    subject = _("Membership approved at %(library)s")
     names = {"library": library.brand_name}
     context = {
         "member": request.user,
@@ -48,7 +48,7 @@ def send_membership_rejected(request: MembershipRequest) -> None:
     library = request.library
     mail.send(
         request.user.email,
-        _("Membership request at %(library)s - Hub dos Livros"),
+        _("Membership request at %(library)s"),
         "libraries/emails/membership_rejected.txt",
         {
             "member": request.user,

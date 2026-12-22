@@ -704,7 +704,9 @@
     "skipped": "Can't take it now",
     "remove": "Remove",
     "removed": "{{name}} left the line.",
-    "myEmpty": "You are not in any waiting line. When an item has no free copy, join its line from its page."
+    "myEmpty": "You are not in any waiting line. When an item has no free copy, join its line from its page.",
+    "removeTitle": "Remove {{name}} from the line?",
+    "removeText": "They lose their place in the line. To come back, they must join again, at the end."
   },
   "join": {
     "button": "Become a member",
@@ -1109,7 +1111,9 @@
     "today": "today",
     "upcoming": "Upcoming holidays and special days",
     "noUpcoming": "None in the coming months.",
-    "memberNote": "If one of your deadlines falls on a closed day, it moves to the next open day and you get an email."
+    "memberNote": "If one of your deadlines falls on a closed day, it moves to the next open day and you get an email.",
+    "removeTitle": "Remove this special day?",
+    "removeText": "The day follows the usual weekly hours again. Dates already moved because of it stay as they are."
   },
   "dashboard": {
     "title": "Dashboard",

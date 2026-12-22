@@ -71,7 +71,14 @@ def send(
 
         library = Library.solo_or_none()
     with translation.override(language or translation.get_language() or DEFAULT_LANGUAGE):
-        subject = str(subject) % subject_args if subject_args else str(subject)
+        # Subjects end with the library's name (the software's before the setup).
+        args = {
+            "library": library.brand_name if library else "Hub dos Livros",
+            **(subject_args or {}),
+        }
+        subject = str(subject)
+        if "%(" in subject:
+            subject = subject % args
         text = render_to_string(template, context).strip()
         blocks = [block.strip() for block in re.split(r"\n\s*\n", text) if block.strip()]
         parts = [

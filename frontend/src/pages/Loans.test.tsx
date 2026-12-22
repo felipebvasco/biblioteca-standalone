@@ -208,6 +208,21 @@ describe('loans', () => {
     ).toBeInTheDocument()
   })
 
+  it('a request waiting for pickup is not counted as due soon', async () => {
+    mockApi({
+      'GET /api/auth/me/': { body: MEMBER },
+      'GET /api/fines/': { body: [] },
+      'GET /api/reservations/': { body: [] },
+      'GET /api/loans/': {
+        body: [loan({ id: 33, status: 'requested', due_date: null, hold_until: isoIn(1) })],
+      },
+      'GET /api/health/': { body: { status: 'ok', database: 'ok' } },
+    })
+    renderWithProviders(<App />, { route: '/' })
+    expect(await screen.findByText(/1 aguardando retirada/)).toBeInTheDocument()
+    expect(screen.queryByText(/vence em breve/)).not.toBeInTheDocument()
+  })
+
   it('staff confirm a pickup starting from the last condition', async () => {
     const user = userEvent.setup()
     const pending = loan({

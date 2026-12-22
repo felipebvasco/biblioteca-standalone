@@ -28,6 +28,9 @@ import {
 import { useApiData } from '../hooks/useApiData'
 import { fullDate, shortDate, todayIso } from '../utils/dates'
 import { dayRangeLabel, weekdayName } from '../utils/hours'
+import { DateField } from './DateField'
+import { TimeField } from './TimeField'
+import { ConfirmButton } from './ConfirmButton'
 
 const DEFAULT_OPENS = '08:00'
 const DEFAULT_CLOSES = '18:00'
@@ -122,28 +125,18 @@ function WeeklyHours({
               />
               {open ? (
                 <Group gap={6} wrap="nowrap">
-                  <TextInput
-                    type="time"
+                  <TimeField
                     size="xs"
                     aria-label={t('hours.opensAt', { day: name })}
                     value={day.opens ?? ''}
-                    onChange={(e) =>
-                      update(day.weekday, {
-                        opens: e.currentTarget.value || null,
-                      })
-                    }
+                    onChange={(value) => update(day.weekday, { opens: value || null })}
                   />
                   <Text size="sm">{t('hours.until')}</Text>
-                  <TextInput
-                    type="time"
+                  <TimeField
                     size="xs"
                     aria-label={t('hours.closesAt', { day: name })}
                     value={day.closes ?? ''}
-                    onChange={(e) =>
-                      update(day.weekday, {
-                        closes: e.currentTarget.value || null,
-                      })
-                    }
+                    onChange={(value) => update(day.weekday, { closes: value || null })}
                   />
                 </Group>
               ) : (
@@ -281,21 +274,19 @@ function HolidayRow({
         </Group>
         {open && (
           <Group gap={6} wrap="nowrap">
-            <TextInput
-              type="time"
+            <TimeField
               size="xs"
               aria-label={t('hours.opensAt', { day: day.name })}
               value={opens}
-              onChange={(e) => setOpens(e.currentTarget.value)}
+              onChange={setOpens}
               onBlur={saveTimes}
             />
             <Text size="sm">{t('hours.until')}</Text>
-            <TextInput
-              type="time"
+            <TimeField
               size="xs"
               aria-label={t('hours.closesAt', { day: day.name })}
               value={closes}
-              onChange={(e) => setCloses(e.currentTarget.value)}
+              onChange={setCloses}
               onBlur={saveTimes}
             />
           </Group>
@@ -332,7 +323,6 @@ function OwnDayRow({
   onChanged: () => void
 }) {
   const { t, i18n } = useTranslation()
-  const [busy, setBusy] = useState(false)
   return (
     <Group
       justify="space-between"
@@ -354,23 +344,20 @@ function OwnDayRow({
             : t('hours.closed')}
         </Badge>
       </Group>
-      <Button
+      <ConfirmButton
         variant="subtle"
         size="compact-sm"
         color="red"
-        loading={busy}
-        onClick={async () => {
-          setBusy(true)
-          try {
-            await scheduleApi.removeDay(day.id!)
-            onChanged()
-          } finally {
-            setBusy(false)
-          }
+        title={t('hours.removeTitle')}
+        text={t('hours.removeText')}
+        confirmLabel={t('hours.remove')}
+        onConfirm={async () => {
+          await scheduleApi.removeDay(day.id!)
+          onChanged()
         }}
       >
         {t('hours.remove')}
-      </Button>
+      </ConfirmButton>
     </Group>
   )
 }
@@ -389,7 +376,9 @@ function AddDayForm({
   const [reason, setReason] = useState('')
   // The impact of closing these days, kept with the days it was asked for.
   const [impactOf, setImpactOf] = useState<{ key: string; value: SpecialDayImpact } | null>(null)
-  const impactKey = special || !from ? null : `${from}|${to}`
+  // Only real dates: DateField hands over the text while it is still being typed.
+  const isIso = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value)
+  const impactKey = special || !isIso(from) || (to && !isIso(to)) ? null : `${from}|${to}`
   const impact = impactOf && impactOf.key === impactKey ? impactOf.value : null
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -432,20 +421,18 @@ function AddDayForm({
     <Card withBorder mt="xs">
       <Stack gap="sm">
         <Group grow>
-          <TextInput
-            type="date"
+          <DateField
             label={t('hours.from')}
             min={todayIso()}
             value={from}
-            onChange={(e) => setFrom(e.currentTarget.value)}
+            onChange={setFrom}
             required
           />
-          <TextInput
-            type="date"
+          <DateField
             label={t('hours.to')}
             min={from || todayIso()}
             value={to}
-            onChange={(e) => setTo(e.currentTarget.value)}
+            onChange={setTo}
           />
         </Group>
         <SegmentedControl
@@ -459,20 +446,18 @@ function AddDayForm({
         />
         {special && (
           <Group gap={6} wrap="nowrap">
-            <TextInput
-              type="time"
+            <TimeField
               size="sm"
               aria-label={t('hours.opensAtShort')}
               value={opens}
-              onChange={(e) => setOpens(e.currentTarget.value)}
+              onChange={setOpens}
             />
             <Text size="sm">{t('hours.until')}</Text>
-            <TextInput
-              type="time"
+            <TimeField
               size="sm"
               aria-label={t('hours.closesAtShort')}
               value={closes}
-              onChange={(e) => setCloses(e.currentTarget.value)}
+              onChange={setCloses}
             />
           </Group>
         )}

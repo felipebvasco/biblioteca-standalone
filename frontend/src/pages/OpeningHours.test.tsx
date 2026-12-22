@@ -100,7 +100,7 @@ describe('opening hours', () => {
 
     await user.click(screen.getByRole('button', { name: '+ Adicionar dia' }))
     const from = screen.getByLabelText(/^De/)
-    await user.type(from, '2027-01-15')
+    await user.type(from, '15012027')
     expect(
       await screen.findByText(/3 devoluções e 1 retirada passam para o próximo dia aberto/),
     ).toBeInTheDocument()
